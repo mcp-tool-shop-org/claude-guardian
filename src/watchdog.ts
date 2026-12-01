@@ -29,6 +29,14 @@ export class Watchdog {
   private command: string;
   private args: string[];
   private stopped = false;
+  /** True while a hang or crash recovery is in flight, so the next tick / a
+   *  concurrent exit event can't start a second, overlapping recovery. */
+  private recovering = false;
+  /** Children killed deliberately by the watchdog itself (hang recovery or
+   *  stop()). Keyed on the exact ChildProcess instance so a late 'exit' event
+   *  from a since-replaced child is still recognized as intentional, even
+   *  though spawnChild() may have already overwritten `this.child`. */
+  private intentionalKills = new WeakSet<ChildProcess>();
 
   constructor(
     command: string,
@@ -66,6 +74,7 @@ export class Watchdog {
       this.restartTimer = null;
     }
     if (this.child && !this.child.killed) {
+      this.intentionalKills.add(this.child);
       killTree(this.child, 'SIGTERM');
     }
     this.onEvent('stopped', 'Watchdog stopped');
@@ -116,29 +125,37 @@ export class Watchdog {
   }
 
   private spawnChild(): void {
-    this.child = spawn(this.command, this.args, {
+    // Captured locally (rather than read back via `this.child`) so the exit
+    // and error handlers below always refer to *this* instance, even if a
+    // later spawnChild() call has already overwritten `this.child` by the
+    // time those async events fire.
+    const child = spawn(this.command, this.args, {
       stdio: ['inherit', 'pipe', 'pipe'],
       shell: true,
     });
+    this.child = child;
 
-    this.state.childPid = this.child.pid || null;
+    this.state.childPid = child.pid || null;
     this.state.startTime = Date.now();
     this.state.lastActivityTime = Date.now();
 
     // Track stdout/stderr as activity signals
-    this.child.stdout?.on('data', (data: Buffer) => {
+    child.stdout?.on('data', (data: Buffer) => {
       this.state.lastActivityTime = Date.now();
       process.stdout.write(data);
     });
 
-    this.child.stderr?.on('data', (data: Buffer) => {
+    child.stderr?.on('data', (data: Buffer) => {
       this.state.lastActivityTime = Date.now();
       process.stderr.write(data);
     });
 
     // Handle child exit
-    this.child.on('exit', (code, signal) => {
-      if (this.stopped) return;
+    child.on('exit', (code, signal) => {
+      if (this.child === child) {
+        this.state.childPid = null;
+      }
+      if (this.stopped || this.intentionalKills.has(child)) return;
 
       const detail = `Process exited with code=${code} signal=${signal}`;
       this.onEvent('crash-detected', detail);
@@ -146,8 +163,8 @@ export class Watchdog {
       this.handleCrash(detail);
     });
 
-    this.child.on('error', (err) => {
-      if (this.stopped) return;
+    child.on('error', (err) => {
+      if (this.stopped || this.intentionalKills.has(child)) return;
 
       const detail = `Process error: ${err.message}`;
       this.onEvent('crash-detected', detail);
@@ -169,54 +186,88 @@ export class Watchdog {
   }
 
   private async pollCheck(): Promise<void> {
-    if (this.stopped || !this.state.childPid) return;
+    // The re-entrancy guard (shared with handleCrash) also stops a second
+    // tick from launching an overlapping recovery while this one is still
+    // awaiting captureBundle()/kill()/spawnChild() or waiting on crash backoff.
+    if (this.stopped || !this.state.childPid || this.recovering || this.restartTimer) return;
 
     const now = Date.now();
     const inactiveSec = (now - this.state.lastActivityTime) / 1000;
 
     // Check for hang
-    if (inactiveSec > this.config.hangNoActivitySeconds) {
+    if (inactiveSec <= this.config.hangNoActivitySeconds) return;
+
+    this.recovering = true;
+    try {
       this.onEvent('hang-detected', `No activity for ${Math.round(inactiveSec)}s`);
 
       await this.captureBundle('hang');
 
-      if (this.config.autoRestart) {
-        // Kill existing child and restart
-        if (this.child && !this.child.killed) {
-          killTree(this.child, 'SIGTERM');
-        }
-        this.state.restartCount++;
-        this.onEvent('restarting', `Restart #${this.state.restartCount} (hang recovery)`);
-        this.spawnChild();
+      if (this.stopped) return;
+      if (!this.config.autoRestart) {
+        // Avoid re-triggering hang capture on every poll tick when autoRestart is disabled.
+        this.state.lastActivityTime = Date.now();
+        return;
       }
+
+      if (this.state.restartCount >= THRESHOLDS.maxRestarts) {
+        this.onEvent('max-restarts', `Reached max restarts (${THRESHOLDS.maxRestarts}). Giving up.`);
+        this.stop();
+        return;
+      }
+
+      // Kill the existing (hung) child and restart. Mark it as an
+      // intentional kill first so its 'exit' event doesn't get reported as
+      // a crash and funneled into handleCrash on top of this recovery.
+      const hungChild = this.child;
+      if (hungChild && !hungChild.killed) {
+        this.intentionalKills.add(hungChild);
+        killTree(hungChild, 'SIGTERM');
+      }
+      this.state.restartCount++;
+      this.onEvent('restarting', `Restart #${this.state.restartCount} (hang recovery)`);
+      this.spawnChild();
+    } finally {
+      this.recovering = false;
     }
   }
 
   private async handleCrash(detail: string): Promise<void> {
-    await this.captureBundle('crash');
+    // Don't overlap with an in-flight hang recovery or another crash
+    // recovery (e.g. duplicate 'exit'/'error' events for the same child).
+    if (this.recovering) return;
 
-    await writeJournalEntry({
-      timestamp: new Date().toISOString(),
-      action: 'crash-detected',
-      detail,
-    });
+    this.recovering = true;
+    try {
+      await this.captureBundle('crash');
 
-    if (this.config.autoRestart && this.state.restartCount < THRESHOLDS.maxRestarts) {
-      const backoffIndex = Math.min(this.state.restartCount, THRESHOLDS.restartBackoffMs.length - 1);
-      const delay = THRESHOLDS.restartBackoffMs[backoffIndex];
+      await writeJournalEntry({
+        timestamp: new Date().toISOString(),
+        action: 'crash-detected',
+        detail,
+      });
 
-      this.onEvent('restarting', `Restart #${this.state.restartCount + 1} in ${delay}ms`);
+      if (this.stopped) return;
 
-      this.restartTimer = setTimeout(() => {
-        this.restartTimer = null;
-        if (!this.stopped) {
-          this.state.restartCount++;
-          this.spawnChild();
-        }
-      }, delay);
-    } else if (this.state.restartCount >= THRESHOLDS.maxRestarts) {
-      this.onEvent('max-restarts', `Reached max restarts (${THRESHOLDS.maxRestarts}). Giving up.`);
-      this.stop();
+      if (this.config.autoRestart && this.state.restartCount < THRESHOLDS.maxRestarts) {
+        const backoffIndex = Math.min(this.state.restartCount, THRESHOLDS.restartBackoffMs.length - 1);
+        const delay = THRESHOLDS.restartBackoffMs[backoffIndex];
+
+        this.onEvent('restarting', `Restart #${this.state.restartCount + 1} in ${delay}ms`);
+
+        this.restartTimer = setTimeout(() => {
+          this.restartTimer = null;
+          if (!this.stopped) {
+            this.state.restartCount++;
+            this.spawnChild();
+          }
+        }, delay);
+      } else if (this.state.restartCount >= THRESHOLDS.maxRestarts) {
+        this.onEvent('max-restarts', `Reached max restarts (${THRESHOLDS.maxRestarts}). Giving up.`);
+        this.stop();
+      }
+    } finally {
+      this.recovering = false;
     }
   }
 

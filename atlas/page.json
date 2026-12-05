@@ -28,22 +28,24 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 3,
+      "added": 2,
+      "assigned": 0,
       "changed": 7,
       "moved": 0,
       "parts": 5,
-      "removed": 0
+      "removed": 0,
+      "unassigned": 0
     },
     "items": [
       {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-10-01; 3 files added and 7 changed content.",
+        "sentence": "Nothing structural changed since 2026-11-11; 2 files added and 7 changed content.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "d6d8c52b31b1fa492e9957ed53bca3e80d4b3671",
-      "generatedAt": "2026-10-01T02:14:32.933Z"
+      "commit": "01b3022a35cb93f17b098b457c285b381da9b30a",
+      "generatedAt": "2026-11-11T22:11:32.845Z"
     },
     "unchanged": true
   },
@@ -52,9 +54,9 @@
     "Window: 180 days; a pair counts from 3 shared commits, since the window holds fewer than 30 qualifying commits."
   ],
   "changesTogetherWithTests": 0,
-  "commit": "01b3022a35cb93f17b098b457c285b381da9b30a",
+  "commit": "bd328c8f713411a0d71d71d281cfac8033b88577",
   "defaultBranch": "main",
-  "derived": "7 parts, mostly Markdown (75 files); code in TypeScript (41), CSS (2), Astro (1) and JavaScript (1). Work enters through 5 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run claude-guardian.",
+  "derived": "7 parts, mostly Markdown (75 files); code in TypeScript (43), CSS (2), Astro (1) and JavaScript (1). Work enters through 5 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run claude-guardian.",
   "doors": [
     {
       "builds": [
@@ -77,7 +79,7 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 18
+          "files": 20
         }
       ],
       "runs": [
@@ -116,7 +118,7 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 18
+          "files": 20
         }
       ],
       "runs": [
@@ -245,9 +247,9 @@
       "to": "src"
     }
   ],
-  "engine": "1.26.0",
+  "engine": "1.28.0",
   "generated": [],
-  "generatedAt": "2026-11-11T22:11:32.845Z",
+  "generatedAt": "2026-12-05T18:15:39.189Z",
   "limits": [
     "1 import could not be resolved: `src/mcp-server.ts` imports `zod`, which is not declared.",
     "1 write and 3 reads use paths built at run time and are not named here.",
@@ -282,9 +284,9 @@
   ],
   "summary": null,
   "summaryFrom": null,
-  "testFiles": 18,
+  "testFiles": 20,
   "testedBy": {
-    "src": 18
+    "src": 20
   },
   "testedCodeParts": 1,
   "unnamedWrites": 1,

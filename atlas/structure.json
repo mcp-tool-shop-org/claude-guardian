@@ -244,7 +244,7 @@
           "path": ".github/dependabot.yml"
         },
         {
-          "hash": "47799e37194c72ec35734ee083b37f5700d7fe801d78f051316fb898bc7cbf19",
+          "hash": "f6bb116aa9e7bda92227640c0ceed659c3205b9c6a52163ecc51a7e61a71cbfb",
           "path": ".github/workflows/ci.yml"
         },
         {
@@ -306,7 +306,7 @@
           "path": ".gitignore"
         },
         {
-          "hash": "fddcac9e594c9030c39690c8cb30e39736e99ce79ac21df35ec44020ee21f142",
+          "hash": "aba7c9d9fdeb34a6c295d1bc83ecdfde516e7c51370a83165aa32fdca5b454e4",
           "path": "CHANGELOG.md"
         },
         {
@@ -366,11 +366,11 @@
           "path": "codecov.yml"
         },
         {
-          "hash": "8771e262c31af05fe6bf515deb59ac0fdecb77dedc36b35d36e9c20c778f08fc",
+          "hash": "a4313ceb0959bf7708ac4dbce997c572766abee44a93eee8f0e3caae9c478a70",
           "path": "package-lock.json"
         },
         {
-          "hash": "11fbbaf8b102d2e411f01a42982dea9ece2e4ff99ec74b6146f29bd0af7d858a",
+          "hash": "e5127296dade37913467cc0012e389cecc7434b8bbe34af69af35e9e58285282",
           "path": "package.json"
         },
         {
@@ -379,6 +379,26 @@
         },
         {
           "hash": "e25492f1f4103949487174d7554267f32cb167f9c3c9b9d13c47c1e35085d78c",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "defineConfig"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest/config",
+              "typeOnly": false
+            }
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
+          ],
           "path": "vitest.config.ts"
         }
       ],
@@ -403,10 +423,62 @@
       "files": [
         {
           "hash": "2055cae4e5decaec0948f84141d32870844cb8b209327571053fe2a0d61fbd02",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 2,
+              "names": [
+                {
+                  "name": "defineConfig"
+                }
+              ],
+              "purl": "pkg:npm/astro",
+              "specifier": "astro/config",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 3,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/%40astrojs/starlight",
+              "specifier": "@astrojs/starlight",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 4,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/%40tailwindcss/vite",
+              "specifier": "@tailwindcss/vite",
+              "typeOnly": false
+            }
+          ],
+          "packages": [
+            {
+              "manifest": "site/package.json",
+              "purl": "pkg:npm/%40astrojs/starlight"
+            },
+            {
+              "manifest": "site/package.json",
+              "purl": "pkg:npm/%40tailwindcss/vite"
+            },
+            {
+              "manifest": "site/package.json",
+              "purl": "pkg:npm/astro"
+            }
+          ],
           "path": "site/astro.config.mjs"
         },
         {
-          "hash": "0607a19c4f60b635244a906c7ad2424359b50e20c4a83bc140f202abce4a941e",
+          "hash": "c7c4430187f65ae5492eb9b95e4662ad80a1ec0e0a07c487461e14e709a3d466",
           "path": "site/package-lock.json"
         },
         {
@@ -416,6 +488,38 @@
         {
           "constantOnly": true,
           "hash": "ee756dfba4122d2acc94a39b2555d9f200fff56a87a8c0b10f9cd01df26a8b62",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 2,
+              "names": [
+                {
+                  "name": "docsLoader"
+                }
+              ],
+              "purl": "pkg:npm/%40astrojs/starlight",
+              "specifier": "@astrojs/starlight/loaders",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 3,
+              "names": [
+                {
+                  "name": "docsSchema"
+                }
+              ],
+              "purl": "pkg:npm/%40astrojs/starlight",
+              "specifier": "@astrojs/starlight/schema",
+              "typeOnly": false
+            }
+          ],
+          "packages": [
+            {
+              "manifest": "site/package.json",
+              "purl": "pkg:npm/%40astrojs/starlight"
+            }
+          ],
           "path": "site/src/content.config.ts"
         },
         {
@@ -452,6 +556,92 @@
         },
         {
           "hash": "391533713539035d3c92282579d43de0f137067867fdb502d7eaea3c74601d2a",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 3,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/%40mcptoolshop/site-theme",
+              "specifier": "@mcptoolshop/site-theme/components/BaseLayout.astro",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 4,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/%40mcptoolshop/site-theme",
+              "specifier": "@mcptoolshop/site-theme/components/Hero.astro",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 5,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/%40mcptoolshop/site-theme",
+              "specifier": "@mcptoolshop/site-theme/components/Section.astro",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 6,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/%40mcptoolshop/site-theme",
+              "specifier": "@mcptoolshop/site-theme/components/FeatureGrid.astro",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 7,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/%40mcptoolshop/site-theme",
+              "specifier": "@mcptoolshop/site-theme/components/DataTable.astro",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 8,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/%40mcptoolshop/site-theme",
+              "specifier": "@mcptoolshop/site-theme/components/CodeCardGrid.astro",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 9,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/%40mcptoolshop/site-theme",
+              "specifier": "@mcptoolshop/site-theme/components/ApiList.astro",
+              "typeOnly": false
+            }
+          ],
           "importOrder": [
             "site/src/styles/global.css",
             "site/src/site-config.ts"
@@ -460,11 +650,38 @@
             "site/src/site-config.ts",
             "site/src/styles/global.css"
           ],
+          "packages": [
+            {
+              "manifest": "site/package.json",
+              "purl": "pkg:npm/%40mcptoolshop/site-theme"
+            }
+          ],
           "path": "site/src/pages/index.astro"
         },
         {
           "constantOnly": true,
           "hash": "c0ce6eaef0a60ac1fd5ed4dbea464d376bd558e48c390b88eea8779c9202fa43",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "SiteConfig",
+                  "type": true
+                }
+              ],
+              "purl": "pkg:npm/%40mcptoolshop/site-theme",
+              "specifier": "@mcptoolshop/site-theme",
+              "typeOnly": true
+            }
+          ],
+          "packages": [
+            {
+              "manifest": "site/package.json",
+              "purl": "pkg:npm/%40mcptoolshop/site-theme"
+            }
+          ],
           "path": "site/src/site-config.ts"
         },
         {
@@ -564,7 +781,21 @@
           "path": "src/budget.ts"
         },
         {
-          "hash": "603926050b2045bb67c9fff6af8d5118f5f89a84209709366d1fd624049a2129",
+          "hash": "c4cbd249190712298aa5691f737e4460875ae53acb341c5abe69e3c353233dfc",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 3,
+              "names": [
+                {
+                  "name": "Command"
+                }
+              ],
+              "purl": "pkg:npm/commander",
+              "specifier": "commander",
+              "typeOnly": false
+            }
+          ],
           "importOrder": [
             "src/log-manager.ts",
             "src/doctor.ts",
@@ -595,12 +826,18 @@
             "src/watch-daemon.ts",
             "src/watchdog.ts"
           ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/commander"
+            }
+          ],
           "path": "src/cli.ts",
           "sequences": [
             {
               "calls": [
                 {
-                  "line": 410,
+                  "line": 417,
                   "name": "toCliText",
                   "target": null
                 }
@@ -641,6 +878,20 @@
             }
           ],
           "hash": "9a86adb982f236dd534e94b264d08fa1cbe1fc1dfddc8eb21ca94fb46d27d510",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 4,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/archiver",
+              "specifier": "archiver",
+              "typeOnly": false
+            }
+          ],
           "importOrder": [
             "src/types.ts",
             "src/defaults.ts",
@@ -660,6 +911,12 @@
             "src/process-monitor.ts",
             "src/state.ts",
             "src/types.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/archiver"
+            }
           ],
           "path": "src/doctor.ts"
         },
@@ -963,6 +1220,44 @@
             }
           ],
           "hash": "79fdda506a00d987a83b4093963d4344eac44a3fbebbbaf5edfe02970bb62577",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "McpServer"
+                }
+              ],
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk",
+              "specifier": "@modelcontextprotocol/sdk/server/mcp.js",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 2,
+              "names": [
+                {
+                  "name": "StdioServerTransport"
+                }
+              ],
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk",
+              "specifier": "@modelcontextprotocol/sdk/server/stdio.js",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 3,
+              "names": [
+                {
+                  "name": "z"
+                }
+              ],
+              "purl": "pkg:npm/zod",
+              "specifier": "zod",
+              "typeOnly": false
+            }
+          ],
           "importOrder": [
             "src/log-manager.ts",
             "src/doctor.ts",
@@ -990,6 +1285,16 @@
             "src/project-classify.ts",
             "src/recovery-plan.ts",
             "src/state.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk"
+            },
+            {
+              "manifest": null,
+              "purl": "pkg:npm/zod"
+            }
           ],
           "path": "src/mcp-server.ts"
         },
@@ -1035,9 +1340,29 @@
             }
           ],
           "hash": "b3d61b870054c40183bb0fb7f5bb4c6832bd7df224963757e5fb3c6f0cf47723",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 3,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/pidusage",
+              "specifier": "pidusage",
+              "typeOnly": false
+            }
+          ],
           "importsFiles": [
             "src/defaults.ts",
             "src/fs-utils.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/pidusage"
+            }
           ],
           "path": "src/process-monitor.ts"
         },
@@ -1192,15 +1517,29 @@
             {
               "in": "getHealth",
               "kind": "catch",
-              "line": 91
+              "line": 100
             },
             {
               "in": "captureBundle",
               "kind": "catch",
-              "line": 235
+              "line": 286
             }
           ],
-          "hash": "0a800a474e9e5c8bc492852a7f61986d3e34e505cca425b0052c2d006187972d",
+          "hash": "802cfd0104e26b06b28b0826f88970be3219c4fdc68d96572ae3f8e56cf2638c",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 2,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/pidusage",
+              "specifier": "pidusage",
+              "typeOnly": false
+            }
+          ],
           "importOrder": [
             "src/types.ts",
             "src/defaults.ts",
@@ -1216,6 +1555,12 @@
             "src/kill-tree.ts",
             "src/log-manager.ts",
             "src/types.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/pidusage"
+            }
           ],
           "path": "src/watchdog.ts"
         }
@@ -1288,7 +1633,7 @@
       "testRunners": [
         "vitest"
       ],
-      "testedBy": 18,
+      "testedBy": 20,
       "unresolvedNamed": [
         {
           "path": "src/mcp-server.ts",
@@ -1308,6 +1653,50 @@
       "files": [
         {
           "hash": "0d6d0f02ae7e365a3f18d1d6ebdb15683299f146bdfa02bf673022239f2a9a1a",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 3,
+              "names": [
+                {
+                  "name": "InMemoryTransport"
+                }
+              ],
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk",
+              "specifier": "@modelcontextprotocol/sdk/inMemory.js",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 4,
+              "names": [
+                {
+                  "name": "Client"
+                }
+              ],
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk",
+              "specifier": "@modelcontextprotocol/sdk/client/index.js",
+              "typeOnly": false
+            }
+          ],
           "importOrder": [
             "src/mcp-server.ts",
             "src/budget-store.ts"
@@ -1316,11 +1705,44 @@
             "src/budget-store.ts",
             "src/mcp-server.ts"
           ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk"
+            },
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
+          ],
           "path": "tests/budget-mcp.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "8b66ca1d2e807b6a8d2419affa8e7086847e13a510c79ed7e5836acf03128c1b",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "beforeEach"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importOrder": [
             "src/budget.ts",
             "src/budget-store.ts",
@@ -1331,52 +1753,282 @@
             "src/budget.ts",
             "src/defaults.ts"
           ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
+          ],
           "path": "tests/budget.test.ts",
           "testFramework": "vitest"
         },
         {
+          "hash": "4b3b7220d5466065fc1de2d2ce443325e37abd8805ef94ee8c4f215a87fc1689",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "beforeAll"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
+          ],
+          "path": "tests/cli-preflight-flags.test.ts",
+          "spawns": [
+            "src/budget-store.ts",
+            "src/budget.ts",
+            "src/cli.ts",
+            "src/defaults.ts",
+            "src/doctor.ts",
+            "src/errors.ts",
+            "src/fs-utils.ts",
+            "src/handle-count.ts",
+            "src/incident.ts",
+            "src/kill-tree.ts",
+            "src/log-manager.ts",
+            "src/mcp-server.ts",
+            "src/port-probe.ts",
+            "src/process-monitor.ts",
+            "src/project-classify.ts",
+            "src/recovery-plan.ts",
+            "src/state.ts",
+            "src/types.ts",
+            "src/watch-daemon.ts",
+            "src/watchdog.ts"
+          ],
+          "testFramework": "vitest"
+        },
+        {
           "hash": "b3f2f24bb78d7dac076e929a417cf26a016333fc4878ed41068318f57e83cdc6",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importsFiles": [
             "src/doctor.ts",
             "src/types.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/doctor.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "f03b73da0844d06c88265b367db2e315d9834c6c5402ce83ea46da77ecc44f21",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importsFiles": [
             "src/errors.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/errors.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "9a5eba285d2d0c5900daf9a07f65ebeb856094ee19444ce34d1ae880fc0c8777",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importsFiles": [
             "src/handle-count.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/handle-count.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "45d50b3feb6ebf14031a4a50e96e533be6e23c852da1555faf2b5629d703cdae",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "beforeEach"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importsFiles": [
             "src/incident.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/incident.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "b02acfe64eb3ae177f43920497f7f9bc3ded54d9168d9ee9ca20d9e56626277c",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "vi"
+                },
+                {
+                  "name": "beforeEach"
+                },
+                {
+                  "name": "afterEach"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importsFiles": [
             "src/kill-tree.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/kill-tree.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "489b30db0b591cd20cac105c2a5e3d900d7d3903a5c176b8af77fa9c5c400ca6",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "beforeEach"
+                },
+                {
+                  "name": "afterEach"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importOrder": [
             "src/log-manager.ts",
             "src/fs-utils.ts",
@@ -1386,70 +2038,346 @@
             "src/fs-utils.ts",
             "src/log-manager.ts",
             "src/types.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/log-manager.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "acccdb5415188d9a81dca2290813953fb462ee69da2757601a7f053b12df60ce",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "afterEach"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 4,
+              "names": [
+                {
+                  "name": "InMemoryTransport"
+                }
+              ],
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk",
+              "specifier": "@modelcontextprotocol/sdk/inMemory.js",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 5,
+              "names": [
+                {
+                  "name": "Client"
+                }
+              ],
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk",
+              "specifier": "@modelcontextprotocol/sdk/client/index.js",
+              "typeOnly": false
+            }
+          ],
           "importsFiles": [
             "src/mcp-server.ts",
             "src/state.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk"
+            },
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/mcp-server.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "c0ea76fc02beb1284c0c7191c20ce4feafd1559f9c27c980360389a6d860fcdc",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 3,
+              "names": [
+                {
+                  "name": "InMemoryTransport"
+                }
+              ],
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk",
+              "specifier": "@modelcontextprotocol/sdk/inMemory.js",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 4,
+              "names": [
+                {
+                  "name": "Client"
+                }
+              ],
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk",
+              "specifier": "@modelcontextprotocol/sdk/client/index.js",
+              "typeOnly": false
+            }
+          ],
           "importsFiles": [
             "src/mcp-server.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk"
+            },
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/nudge.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "b152ac09ac8cb12818993e38f1966d0fce341c0fc09ee511cba48e547458f1ca",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "afterEach"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importsFiles": [
             "src/port-probe.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/port-probe.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "b1863749ecf771d15d23b40cb93ecfa44ae29a4bdb4c5f3817cbf4624c80febc",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importsFiles": [
             "src/process-monitor.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/process-monitor.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "6124eb3be9d4f3fd16e6bcb284b344c3d049bfbce5bc6e0b0f2209ad2bc977c9",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "afterEach"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importsFiles": [
             "src/project-classify.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/project-classify.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "483630907701bad9db34fff4e1deca806ec61c53d22027eb13074effe7e43778",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importsFiles": [
             "src/recovery-plan.ts",
             "src/state.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/recovery-plan.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "a33ac9994f173065cd7a4c1c172d71470e3fc492acb9057c6ccf27c33d6a7a2c",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importsFiles": [
             "src/state.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/state.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "e63639bfe606c1d3283e4952a60bb21dfd697b95d6c3a661e51f7478e0978213",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "beforeEach"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importOrder": [
             "src/budget-store.ts",
             "src/budget.ts",
@@ -1464,11 +2392,97 @@
             "src/incident.ts",
             "src/process-monitor.ts"
           ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
+          ],
           "path": "tests/watch-daemon.test.ts",
           "testFramework": "vitest"
         },
         {
+          "hash": "cd1fee580325866cdce4853f5ba0e3bb8bc992eb27443b0132489fb2edd5dab9",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "vi"
+                },
+                {
+                  "name": "beforeEach"
+                },
+                {
+                  "name": "afterEach"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
+          "importOrder": [
+            "src/watchdog.ts",
+            "src/defaults.ts",
+            "src/doctor.ts",
+            "src/kill-tree.ts",
+            "src/fs-utils.ts"
+          ],
+          "importsFiles": [
+            "src/defaults.ts",
+            "src/doctor.ts",
+            "src/fs-utils.ts",
+            "src/kill-tree.ts",
+            "src/watchdog.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
+          ],
+          "path": "tests/watchdog-hang-recovery.test.ts",
+          "testFramework": "vitest"
+        },
+        {
           "hash": "e919e4a120d53830c3da75fa10a160d78c836bd427eeccc603344e8463d857ec",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "vi"
+                },
+                {
+                  "name": "afterEach"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importOrder": [
             "src/defaults.ts",
             "src/kill-tree.ts",
@@ -1481,11 +2495,46 @@
             "src/kill-tree.ts",
             "src/watchdog.ts"
           ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
+          ],
           "path": "tests/watchdog-kill-tree.test.ts",
           "testFramework": "vitest"
         },
         {
           "hash": "c50c51071d0846ba95d164296adc7d925b7540b0dc056d68d577bbf5a9c73d5d",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "vi"
+                },
+                {
+                  "name": "beforeEach"
+                },
+                {
+                  "name": "afterEach"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
           "importOrder": [
             "src/watchdog.ts",
             "src/types.ts",
@@ -1495,6 +2544,12 @@
             "src/defaults.ts",
             "src/types.ts",
             "src/watchdog.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
           ],
           "path": "tests/watchdog.test.ts",
           "testFramework": "vitest"
@@ -1654,7 +2709,7 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 18
+          "files": 20
         }
       ],
       "readers": [],
@@ -1694,7 +2749,7 @@
         {
           "config": "vitest.config.ts",
           "coverage": true,
-          "files": 18,
+          "files": 20,
           "job": "build",
           "junit": true,
           "runner": "vitest",
@@ -2223,7 +3278,7 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 18
+          "files": 20
         }
       ],
       "readers": [],
@@ -2273,7 +3328,7 @@
       "tests": [
         {
           "config": "vitest.config.ts",
-          "files": 18,
+          "files": 20,
           "job": "release",
           "runner": "vitest",
           "step": "Verify (repo's own contract — test + build + pack shape)",
@@ -2358,10 +3413,10 @@
       "to": "src"
     }
   ],
-  "engine": "1.26.0",
+  "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "01b3022a35cb93f17b098b457c285b381da9b30a",
-    "tracked": 134
+    "commit": "bd328c8f713411a0d71d71d281cfac8033b88577",
+    "tracked": 136
   },
   "landings": [
     {
@@ -2412,9 +3467,192 @@
       "writers": []
     }
   ],
+  "manifests": [
+    {
+      "name": "@mcptoolshop/claude-guardian",
+      "path": "package.json",
+      "role": "root",
+      "roleFrom": "the root manifest",
+      "version": "1.2.3"
+    },
+    {
+      "name": "site",
+      "path": "site/package.json",
+      "private": true,
+      "role": "installed",
+      "roleFrom": "door Deploy site to GitHub Pages, job build, step Install site dependencies: npm ci in site",
+      "version": "0.0.1"
+    }
+  ],
   "overlaps": [],
+  "packageDependencies": [
+    {
+      "field": "dependencies",
+      "kind": "registry",
+      "manifest": "package.json",
+      "name": "@modelcontextprotocol/sdk",
+      "purl": "pkg:npm/%40modelcontextprotocol/sdk",
+      "range": "^1.12.1",
+      "version": "1.32.2",
+      "versionFrom": "package-lock.json"
+    },
+    {
+      "field": "dependencies",
+      "kind": "registry",
+      "manifest": "package.json",
+      "name": "archiver",
+      "purl": "pkg:npm/archiver",
+      "range": "^7.0.1",
+      "version": "7.0.1",
+      "versionFrom": "package-lock.json"
+    },
+    {
+      "field": "dependencies",
+      "kind": "registry",
+      "manifest": "package.json",
+      "name": "commander",
+      "purl": "pkg:npm/commander",
+      "range": "^14.0.3",
+      "version": "14.0.3",
+      "versionFrom": "package-lock.json"
+    },
+    {
+      "field": "dependencies",
+      "kind": "registry",
+      "manifest": "package.json",
+      "name": "pidusage",
+      "purl": "pkg:npm/pidusage",
+      "range": "^4.0.1",
+      "version": "4.0.1",
+      "versionFrom": "package-lock.json"
+    },
+    {
+      "field": "devDependencies",
+      "kind": "registry",
+      "manifest": "package.json",
+      "name": "@types/archiver",
+      "purl": "pkg:npm/%40types/archiver",
+      "range": "^7.0.0",
+      "version": "7.0.0",
+      "versionFrom": "package-lock.json"
+    },
+    {
+      "field": "devDependencies",
+      "kind": "registry",
+      "manifest": "package.json",
+      "name": "@types/node",
+      "purl": "pkg:npm/%40types/node",
+      "range": "^25.5.0",
+      "version": "25.5.0",
+      "versionFrom": "package-lock.json"
+    },
+    {
+      "field": "devDependencies",
+      "kind": "registry",
+      "manifest": "package.json",
+      "name": "@types/pidusage",
+      "purl": "pkg:npm/%40types/pidusage",
+      "range": "^2.0.5",
+      "version": "2.0.5",
+      "versionFrom": "package-lock.json"
+    },
+    {
+      "field": "devDependencies",
+      "kind": "registry",
+      "manifest": "package.json",
+      "name": "@vitest/coverage-v8",
+      "purl": "pkg:npm/%40vitest/coverage-v8",
+      "range": "^4.1.2",
+      "version": "4.1.12",
+      "versionFrom": "package-lock.json"
+    },
+    {
+      "field": "devDependencies",
+      "kind": "registry",
+      "manifest": "package.json",
+      "name": "typescript",
+      "purl": "pkg:npm/typescript",
+      "range": "^6.0.2",
+      "version": "6.0.2",
+      "versionFrom": "package-lock.json"
+    },
+    {
+      "field": "devDependencies",
+      "kind": "registry",
+      "manifest": "package.json",
+      "name": "vitest",
+      "purl": "pkg:npm/vitest",
+      "range": "^4.1.2",
+      "version": "4.1.12",
+      "versionFrom": "package-lock.json"
+    },
+    {
+      "field": "dependencies",
+      "kind": "registry",
+      "manifest": "site/package.json",
+      "name": "@astrojs/starlight",
+      "purl": "pkg:npm/%40astrojs/starlight",
+      "range": "^0.42.1",
+      "version": "0.42.1",
+      "versionFrom": "site/package-lock.json"
+    },
+    {
+      "field": "dependencies",
+      "kind": "registry",
+      "manifest": "site/package.json",
+      "name": "@mcptoolshop/site-theme",
+      "purl": "pkg:npm/%40mcptoolshop/site-theme",
+      "range": "^2.2.0",
+      "version": "2.2.0",
+      "versionFrom": "site/package-lock.json"
+    },
+    {
+      "field": "dependencies",
+      "kind": "registry",
+      "manifest": "site/package.json",
+      "name": "@tailwindcss/vite",
+      "purl": "pkg:npm/%40tailwindcss/vite",
+      "range": "^4.2.0",
+      "version": "4.3.3",
+      "versionFrom": "site/package-lock.json"
+    },
+    {
+      "field": "dependencies",
+      "kind": "registry",
+      "manifest": "site/package.json",
+      "name": "astro",
+      "purl": "pkg:npm/astro",
+      "range": "^7.3.3",
+      "version": "7.4.13",
+      "versionFrom": "site/package-lock.json"
+    },
+    {
+      "field": "dependencies",
+      "kind": "registry",
+      "manifest": "site/package.json",
+      "name": "tailwindcss",
+      "purl": "pkg:npm/tailwindcss",
+      "range": "^4.2.0",
+      "version": "4.3.3",
+      "versionFrom": "site/package-lock.json"
+    }
+  ],
+  "packageFacts": 1,
+  "packagesPublished": [
+    {
+      "doors": [
+        "Release"
+      ],
+      "how": "named by the publish",
+      "manifest": "package.json",
+      "name": "@mcptoolshop/claude-guardian",
+      "purl": "pkg:npm/%40mcptoolshop/claude-guardian",
+      "repository": "https://github.com/mcp-tool-shop-org/claude-guardian",
+      "version": "1.2.3"
+    }
+  ],
   "submodules": [],
   "symlinks": [],
-  "testFiles": 18,
+  "testFiles": 20,
   "unassigned": []
 }

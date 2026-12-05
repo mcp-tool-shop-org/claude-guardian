@@ -99,7 +99,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "src",
-      "qualifyingSourceCommits": 1,
+      "qualifyingSourceCommits": 3,
       "rebaseline": null
     },
     {
@@ -115,7 +115,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "tests",
-      "qualifyingSourceCommits": 1,
+      "qualifyingSourceCommits": 3,
       "rebaseline": null
     }
   ],
@@ -123,14 +123,9 @@
     "definition": "commits is how many commits in the window touch the file, including merges and commits dropped from coupling. lines is added plus deleted in those commits.",
     "files": [
       {
-        "commits": 11,
-        "lines": 284,
+        "commits": 13,
+        "lines": 293,
         "path": ".github/workflows/ci.yml"
-      },
-      {
-        "commits": 1,
-        "lines": 6,
-        "path": ".github/workflows/dogfood.yml"
       },
       {
         "commits": 1,
@@ -138,8 +133,8 @@
         "path": ".github/workflows/release.yml"
       },
       {
-        "commits": 1,
-        "lines": 11,
+        "commits": 2,
+        "lines": 17,
         "path": "CHANGELOG.md"
       },
       {
@@ -183,8 +178,8 @@
         "path": "README.zh.md"
       },
       {
-        "commits": 6,
-        "lines": 294,
+        "commits": 7,
+        "lines": 303,
         "path": "atlas/README.md"
       },
       {
@@ -193,18 +188,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 6,
-        "lines": 1074,
+        "commits": 7,
+        "lines": 1120,
         "path": "atlas/page.json"
       },
       {
-        "commits": 6,
-        "lines": 1990,
+        "commits": 7,
+        "lines": 2075,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 6,
-        "lines": 5908,
+        "commits": 7,
+        "lines": 6002,
         "path": "atlas/structure.json"
       },
       {
@@ -213,13 +208,13 @@
         "path": "codecov.yml"
       },
       {
-        "commits": 3,
-        "lines": 16,
+        "commits": 5,
+        "lines": 762,
         "path": "package-lock.json"
       },
       {
-        "commits": 1,
-        "lines": 2,
+        "commits": 2,
+        "lines": 4,
         "path": "package.json"
       },
       {
@@ -228,8 +223,8 @@
         "path": "site/astro.config.mjs"
       },
       {
-        "commits": 3,
-        "lines": 6063,
+        "commits": 4,
+        "lines": 8354,
         "path": "site/package-lock.json"
       },
       {
@@ -239,18 +234,33 @@
       },
       {
         "commits": 1,
+        "lines": 7,
+        "path": "src/cli.ts"
+      },
+      {
+        "commits": 1,
         "lines": 36,
         "path": "src/kill-tree.ts"
       },
       {
-        "commits": 1,
-        "lines": 5,
+        "commits": 2,
+        "lines": 136,
         "path": "src/watchdog.ts"
+      },
+      {
+        "commits": 1,
+        "lines": 52,
+        "path": "tests/cli-preflight-flags.test.ts"
       },
       {
         "commits": 1,
         "lines": 94,
         "path": "tests/kill-tree.test.ts"
+      },
+      {
+        "commits": 1,
+        "lines": 159,
+        "path": "tests/watchdog-hang-recovery.test.ts"
       },
       {
         "commits": 1,
@@ -268,13 +278,21 @@
     "level": "low",
     "reason": "fewer than 30 qualifying commits in the window, and fewer than 25 source files reach 10 revisions"
   },
-  "generatedAt": "2026-11-11T22:11:32.845Z",
+  "generatedAt": "2026-12-05T18:15:39.189Z",
   "generatedFrom": {
-    "commit": "01b3022a35cb93f17b098b457c285b381da9b30a"
+    "commit": "bd328c8f713411a0d71d71d281cfac8033b88577"
+  },
+  "packageImports": {
+    "filesWithLeftOutImports": 0,
+    "importSitesNotPackageNames": 0,
+    "importSitesPackageInternal": 0,
+    "importSitesResolvedInRepository": 0,
+    "namesLeftOut": {},
+    "namesLeftOutOmitted": 0
   },
   "pairs": [],
   "parameters": {
-    "appliedChangesetLimit": 34.75,
+    "appliedChangesetLimit": 35.25,
     "changeset": 50,
     "changesetFraction": 0.25,
     "cohesionDrop": 0.2,
@@ -283,16 +301,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "both",
-    "headDate": "2026-10-15T13:35:27-07:00",
-    "inScopeFiles": 139,
+    "headDate": "2026-12-05T12:47:42-05:00",
+    "inScopeFiles": 141,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 13,
+    "qualifyingCommits": 18,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-04-18T20:35:27.000Z",
+    "since": "2026-06-08T17:47:42.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

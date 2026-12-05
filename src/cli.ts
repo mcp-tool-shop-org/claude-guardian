@@ -42,9 +42,16 @@ program
   .command('preflight')
   .description('Scan Claude logs and report issues. Use --fix to auto-repair.')
   .option('--fix', 'Automatically rotate/trim/compress oversized logs', false)
+  .option('--dry-run', 'Report only; make no changes (default). Explicit opposite of --fix.', false)
   .option('--aggressive', 'Enable aggressive mode: shorter retention, lower thresholds', false)
   .option('--max-log-mb <mb>', 'Max project log directory size in MB', String(DEFAULT_CONFIG.maxProjectLogDirMB))
   .action(async (opts) => {
+    // --dry-run and --fix are mutually exclusive: dry-run must never mutate.
+    if (opts.dryRun && opts.fix) {
+      console.error('[guardian] Error: --dry-run and --fix are mutually exclusive.');
+      process.exit(1);
+    }
+
     const config: GuardianConfig = {
       ...DEFAULT_CONFIG,
       maxProjectLogDirMB: parseInt(opts.maxLogMb, 10),

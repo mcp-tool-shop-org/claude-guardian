@@ -152,4 +152,9 @@ jobs:
         with:
           node-version: 22
           cache: "npm"
-      - run: npm audit --omit=dev || true
+      # Real security gate: fail the build on any HIGH or CRITICAL advisory.
+      # Previously this was `npm audit --omit=dev || true`, which swallowed the
+      # exit code (and skipped dev deps), so no advisory could ever fail CI.
+      # Audits the full dependency tree; raise --audit-level only to loosen, so
+      # it stays at `high`.
+      - run: npm audit --audit-level=high

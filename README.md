@@ -14,6 +14,8 @@
   <a href="https://mcp-tool-shop-org.github.io/claude-guardian/"><img src="https://img.shields.io/badge/Landing_Page-live-blue" alt="Landing Page" /></a>
 </p>
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/mcp-tool-shop-org/claude-guardian)](https://m8ven.ai/mcp/mcp-tool-shop-org/claude-guardian?s=readme)
+
 Flight computer for Claude Code — log rotation, watchdog, crash bundles, and MCP self-awareness.
 
 Claude Guardian is a local reliability layer that keeps Claude Code sessions healthy. It detects log bloat, disk pressure, and hangs before they cause problems, captures evidence when things go wrong, and exposes an MCP server so Claude can self-monitor mid-session.

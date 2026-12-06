@@ -3,6 +3,12 @@
     "target": "ES2022",
     "module": "Node16",
     "moduleResolution": "Node16",
+    // TypeScript 7 defaults `types` to [] and no longer auto-includes every
+    // @types/* package in node_modules, so the Node ambient globals (process,
+    // Buffer, fs/promises, NodeJS.*, ...) stop resolving and every file that
+    // imports a built-in fails with TS2591. Declaring the one package we rely
+    // on restores those globals without widening the ambient surface.
+    "types": ["node"],
     "outDir": "dist",
     "rootDir": "src",
     "strict": true,

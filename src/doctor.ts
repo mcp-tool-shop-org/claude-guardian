@@ -1,7 +1,7 @@
 import { mkdir, writeFile, readFile } from 'fs/promises';
 import { join, basename, resolve, normalize } from 'path';
 import { existsSync, createWriteStream } from 'fs';
-import archiver from 'archiver';
+import { ZipArchive } from 'archiver';
 import { homedir, platform, release, totalmem, freemem, cpus } from 'os';
 import type { PreflightResult } from './types.js';
 import { getClaudeProjectsPath, getGuardianDataPath, THRESHOLDS } from './defaults.js';
@@ -185,7 +185,9 @@ async function createZipBundle(
 
   return new Promise<void>((resolve, reject) => {
     const output = createWriteStream(zipPath);
-    const archive = archiver('zip', { zlib: { level: 9 } });
+    // archiver v8 dropped the callable `archiver('zip', ...)` factory and is
+    // ESM-only; the zip format is now its own class.
+    const archive = new ZipArchive({ zlib: { level: 9 } });
 
     output.on('close', resolve);
     archive.on('error', reject);

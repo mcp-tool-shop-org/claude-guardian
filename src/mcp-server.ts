@@ -47,6 +47,16 @@ export function createMcpServer(): McpServer {
     description:
       'Returns current health status: disk free space, Claude log sizes, and a one-line health banner. ' +
       'Use this to check environment health before or during long tasks.',
+    annotations: {
+      // NOT read-only: the live path shells out to ps/pgrep/powershell/df via
+      // findClaudeProcesses + getDiskFreeGB. It changes nothing (no writes, no state
+      // mutation) and inspects only the local machine, so it is non-destructive,
+      // idempotent, and closed-world.
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
   }, async () => {
     try {
       // Try reading fresh state from the watch daemon first
@@ -115,6 +125,15 @@ export function createMcpServer(): McpServer {
         'Enable aggressive mode: shorter retention, lower thresholds. Auto-enabled when disk is low.'
       ),
     },
+    annotations: {
+      // Mutates the filesystem via fixLogs: gzips/trims oversized files in place, unlinks/rm
+      // stale sessions, and appends the journal (plus a getDiskFreeGB subprocess). Destructive
+      // (deletes/trims), not idempotent (repeated runs keep rotating as logs grow), local-only.
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
   }, async ({ aggressive }) => {
     try {
       const scanBefore = await scanLogs();
@@ -143,6 +162,16 @@ export function createMcpServer(): McpServer {
         'Custom output path for the zip bundle. Defaults to ~/.claude-guardian/bundle-<timestamp>.zip'
       ),
     },
+    annotations: {
+      // Writes a new diagnostics zip via generateBundle (mkdir + createWriteStream) and shells
+      // out (getDiskFreeGB, findClaudeProcesses, getHandleCounts). Additive — it creates a new
+      // bundle rather than mutating existing data — but each call emits another file, so it is
+      // not idempotent. Local-only.
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
   }, async ({ outputPath }) => {
     try {
       const bundle = await generateBundle(outputPath);
@@ -160,6 +189,15 @@ export function createMcpServer(): McpServer {
       'Deterministic "do the safe things" action. If logs/disk thresholds breached, runs preflight fix. ' +
       'If warn/critical with no bundle yet, captures diagnostics. ' +
       'Returns what changed and what to do next. Never kills processes or restarts.',
+    annotations: {
+      // May remediate: runs fixLogs (delete/trim files) and/or captures a bundle, and shells
+      // out in the live path. Destructive when it trims/cleans logs; not idempotent (it acts on
+      // current state); local-only.
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
   }, async () => {
     try {
       // Get current state (daemon or live)
@@ -242,6 +280,15 @@ export function createMcpServer(): McpServer {
     description:
       'Returns the current concurrency budget: cap, slots in use, available slots, and active leases. ' +
       'Use this before starting heavy work to check if capacity is available.',
+    annotations: {
+      // Pure read: reads budget.json and summarizes. expireLeases() runs in memory only and is
+      // never persisted here (no writeBudget), and there is no subprocess or network. The only
+      // disk touch is readBudget's defensive backup of an already-corrupt file. Local-only.
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
   }, async () => {
     try {
       const data = await readBudget();
@@ -286,6 +333,15 @@ export function createMcpServer(): McpServer {
       ttlSeconds: z.number().int().min(1).default(120).describe('Lease time-to-live in seconds (default: 120)'),
       reason: z.string().default('mcp-acquire').describe('Why you need the slots'),
     },
+    annotations: {
+      // Writes budget.json via writeBudget (adds a lease — additive, not destructive). Each
+      // grant mints a new lease id and consumes slots, so repeated calls are NOT idempotent.
+      // Local state only.
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
   }, async ({ slots, ttlSeconds, reason }) => {
     try {
       return await withBudgetLock(async () => {
@@ -313,6 +369,15 @@ export function createMcpServer(): McpServer {
       'Release a concurrency lease by ID. Call this when you finish heavy work to free slots for others.',
     inputSchema: {
       leaseId: z.string().describe('The lease ID returned by guardian_budget_acquire'),
+    },
+    annotations: {
+      // Writes budget.json via writeBudget (removes a lease). Releasing the same leaseId again
+      // is a no-op, so it IS idempotent; it frees a cooperative slot rather than destroying
+      // data, so it is non-destructive. Local state only.
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
     },
   }, async ({ leaseId }) => {
     try {
@@ -343,6 +408,16 @@ export function createMcpServer(): McpServer {
     description:
       'Returns a deterministic step-by-step recovery plan based on current signals. ' +
       'Each step names the exact MCP tool to call. Never auto-restarts or kills processes.',
+    annotations: {
+      // NOT read-only: the live path shells out to ps/pgrep/powershell/df via
+      // findClaudeProcesses + getDiskFreeGB. It only produces a plan (no writes, no state
+      // mutation) and inspects only the local machine, so it is non-destructive, idempotent,
+      // and closed-world.
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
   }, async () => {
     try {
       // Get current state (daemon or live)
@@ -405,6 +480,14 @@ export function createMcpServer(): McpServer {
       httpPath: z.string().optional()
         .describe('Optional HTTP path to GET after TCP connects (e.g., "/")'),
     },
+    annotations: {
+      // Read-only: only probes a port over TCP/HTTP via probePort — no subprocess, no writes,
+      // no state mutation. Open-world: it reaches an external network endpoint (the dev server).
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
   }, async ({ port, timeoutMs, httpPath }) => {
     try {
       const result = await probePort({ port, timeoutMs, httpPath });
@@ -442,6 +525,15 @@ export function createMcpServer(): McpServer {
       port: z.number().int().min(1).max(65535).describe('The preview port to check'),
       projectDir: z.string().optional()
         .describe('Project directory to classify (helps skip preview for non-web projects)'),
+    },
+    annotations: {
+      // Read-only: classifies a project by reading files (classifyProject) and probes a port
+      // (probePort) — no subprocess, no writes, no state mutation. Open-world: it reaches an
+      // external network endpoint (the dev server).
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
     },
   }, async ({ port, projectDir }) => {
     try {

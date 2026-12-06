@@ -77,6 +77,125 @@ describe('MCP Server', () => {
     });
   });
 
+  describe('tool annotations (M8ven hints)', () => {
+    // The four MCP boolean hints every tool must declare.
+    const HINT_KEYS = ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'] as const;
+
+    // Expected hint values, derived from auditing each handler and the helpers it calls.
+    // readOnlyHint is false for ANY tool that spawns a subprocess (ps/pgrep/powershell/df via
+    // findClaudeProcesses or getDiskFreeGB) or writes/deletes/mutates state; true only for
+    // pure-read/probe handlers. openWorldHint is true only for the network-probing preview tools.
+    const EXPECTED_ANNOTATIONS: Record<
+      string,
+      { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean }
+    > = {
+      guardian_status:          { readOnlyHint: false, destructiveHint: false, idempotentHint: true,  openWorldHint: false },
+      guardian_preflight_fix:   { readOnlyHint: false, destructiveHint: true,  idempotentHint: false, openWorldHint: false },
+      guardian_doctor:          { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      guardian_nudge:           { readOnlyHint: false, destructiveHint: true,  idempotentHint: false, openWorldHint: false },
+      guardian_budget_get:      { readOnlyHint: true,  destructiveHint: false, idempotentHint: true,  openWorldHint: false },
+      guardian_budget_acquire:  { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      guardian_budget_release:  { readOnlyHint: false, destructiveHint: false, idempotentHint: true,  openWorldHint: false },
+      guardian_recovery_plan:   { readOnlyHint: false, destructiveHint: false, idempotentHint: true,  openWorldHint: false },
+      guardian_preview_ready:   { readOnlyHint: true,  destructiveHint: false, idempotentHint: true,  openWorldHint: true  },
+      guardian_preview_recover: { readOnlyHint: true,  destructiveHint: false, idempotentHint: true,  openWorldHint: true  },
+    };
+
+    it('tools/list emits all 4 boolean hints on 100% of tools', async () => {
+      const { client, server } = await setupClientServer();
+      try {
+        const { tools } = await client.listTools();
+        expect(tools.length).toBe(10);
+
+        // Collect every missing/non-boolean hint so a failure names the exact offender.
+        const offenders: string[] = [];
+        for (const tool of tools) {
+          const ann = (tool.annotations ?? {}) as Record<string, unknown>;
+          for (const key of HINT_KEYS) {
+            if (typeof ann[key] !== 'boolean') {
+              offenders.push(`${tool.name}.${key}=${String(ann[key])}`);
+            }
+          }
+        }
+        expect(offenders).toEqual([]);
+
+        // 100%: every registered tool carries all four boolean hints.
+        const fullyAnnotated = tools.filter(t => {
+          const ann = (t.annotations ?? {}) as Record<string, unknown>;
+          return HINT_KEYS.every(k => typeof ann[k] === 'boolean');
+        }).length;
+        expect(fullyAnnotated).toBe(tools.length);
+      } finally {
+        await server.close();
+      }
+    });
+
+    it('annotation values match the audited read/write behavior of each tool', async () => {
+      const { client, server } = await setupClientServer();
+      try {
+        const { tools } = await client.listTools();
+
+        // Build an actual map keyed by tool name; a single toEqual both checks every value and
+        // proves the live tool set matches the audit exactly (no new/renamed tool slips through).
+        const actual: Record<string, unknown> = {};
+        for (const tool of tools) {
+          const ann = (tool.annotations ?? {}) as Record<string, boolean>;
+          actual[tool.name] = {
+            readOnlyHint: ann.readOnlyHint,
+            destructiveHint: ann.destructiveHint,
+            idempotentHint: ann.idempotentHint,
+            openWorldHint: ann.openWorldHint,
+          };
+        }
+        expect(actual).toEqual(EXPECTED_ANNOTATIONS);
+      } finally {
+        await server.close();
+      }
+    });
+
+    it('never marks a subprocess- or mutation-backed tool as readOnlyHint:true (anti-Caution rule)', async () => {
+      const { client, server } = await setupClientServer();
+      try {
+        const { tools } = await client.listTools();
+        const byName = new Map(
+          tools.map(t => [t.name, (t.annotations ?? {}) as Record<string, boolean>]),
+        );
+
+        // These spawn subprocesses or write/delete/mutate state — none may claim read-only.
+        const mustNotBeReadOnly = [
+          'guardian_status',         // spawns ps/pgrep/powershell/df
+          'guardian_recovery_plan',  // spawns ps/pgrep/powershell/df
+          'guardian_preflight_fix',  // trims/gzips/unlinks log files
+          'guardian_doctor',         // writes a zip bundle
+          'guardian_nudge',          // may trim/clean logs + write a bundle
+          'guardian_budget_acquire', // writes budget.json
+          'guardian_budget_release', // writes budget.json
+        ];
+        const readOnlyViolations = mustNotBeReadOnly.filter(n => byName.get(n)?.readOnlyHint !== false);
+        expect(readOnlyViolations).toEqual([]);
+
+        // Pure-read / probe-only handlers SHOULD advertise read-only.
+        const readOnlyTools = ['guardian_budget_get', 'guardian_preview_ready', 'guardian_preview_recover'];
+        const notMarkedReadOnly = readOnlyTools.filter(n => byName.get(n)?.readOnlyHint !== true);
+        expect(notMarkedReadOnly).toEqual([]);
+
+        // Destructive handlers must be flagged both non-read-only AND destructive.
+        for (const name of ['guardian_preflight_fix', 'guardian_nudge']) {
+          expect(byName.get(name)?.readOnlyHint).toBe(false);
+          expect(byName.get(name)?.destructiveHint).toBe(true);
+        }
+
+        // Only the network-probing preview tools are open-world; everything else is local.
+        expect(byName.get('guardian_preview_ready')?.openWorldHint).toBe(true);
+        expect(byName.get('guardian_preview_recover')?.openWorldHint).toBe(true);
+        expect(byName.get('guardian_status')?.openWorldHint).toBe(false);
+        expect(byName.get('guardian_budget_get')?.openWorldHint).toBe(false);
+      } finally {
+        await server.close();
+      }
+    });
+  });
+
   describe('tool execution', () => {
     it('guardian_status returns composite health info', { timeout: 15000 }, async () => {
       const { client, server } = await setupClientServer();

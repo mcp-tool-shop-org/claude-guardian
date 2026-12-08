@@ -13,6 +13,7 @@
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT License" /></a>
   <a href="https://mcp-tool-shop-org.github.io/claude-guardian/"><img src="https://img.shields.io/badge/Landing_Page-live-blue" alt="Landing Page" /></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/mcp-tool-shop-org/claude-guardian"><img src="https://api.scorecard.dev/projects/github.com/mcp-tool-shop-org/claude-guardian/badge" alt="OpenSSF Scorecard" /></a>
+  <a href="https://www.bestpractices.dev/en/projects/17815"><img src="https://www.bestpractices.dev/projects/17815/badge" alt="OpenSSF Best Practices" /></a>
 </p>
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/mcp-tool-shop-org/claude-guardian)](https://m8ven.ai/mcp/mcp-tool-shop-org/claude-guardian?s=readme)

@@ -1,5 +1,5 @@
 import { mkdir, writeFile, readFile } from 'fs/promises';
-import { join, basename, resolve, normalize } from 'path';
+import { join, basename, resolve, normalize, relative, sep, isAbsolute } from 'path';
 import { existsSync, createWriteStream } from 'fs';
 import { ZipArchive } from 'archiver';
 import { homedir, platform, release, totalmem, freemem, cpus } from 'os';
@@ -92,9 +92,13 @@ export function collectSystemInfo(diskFreeGB: number): SystemInfo {
 
 /** Validate that a path is within the user's home directory. */
 export function validateOutputPath(outputPath: string): string {
+  const home = resolve(homedir());
+  if (typeof outputPath !== 'string' || outputPath.trim().length === 0) {
+    throw new Error(`outputPath must be within the user home directory (${home})`);
+  }
   const resolved = resolve(normalize(outputPath));
-  const home = homedir();
-  if (!resolved.startsWith(home)) {
+  const rel = relative(home, resolved);
+  if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
     throw new Error(`outputPath must be within the user home directory (${home})`);
   }
   return resolved;

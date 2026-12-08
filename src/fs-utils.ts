@@ -164,6 +164,10 @@ export async function gzipFile(filePath: string): Promise<string> {
  * Uses reverse-seek for files > 1MB to avoid reading the entire file into memory.
  */
 export async function tailFile(filePath: string, lines: number): Promise<string> {
+  if (!Number.isFinite(lines) || lines <= 0) {
+    return '';
+  }
+  const keepLines = Math.floor(lines);
   try {
     const info = await stat(filePath);
     const SMALL_FILE_THRESHOLD = 1024 * 1024; // 1MB
@@ -172,7 +176,7 @@ export async function tailFile(filePath: string, lines: number): Promise<string>
       // Small file: read all at once (fast path)
       const content = await readFile(filePath, 'utf-8');
       const allLines = content.split('\n');
-      return allLines.slice(-lines).join('\n');
+      return allLines.slice(-keepLines).join('\n');
     }
 
     // Large file: read from the end in chunks
@@ -183,7 +187,7 @@ export async function tailFile(filePath: string, lines: number): Promise<string>
       let collected = '';
       let lineCount = 0;
 
-      while (position > 0 && lineCount <= lines) {
+      while (position > 0 && lineCount <= keepLines) {
         const readSize = Math.min(CHUNK_SIZE, position);
         position -= readSize;
         const buf = Buffer.alloc(readSize);
@@ -197,7 +201,7 @@ export async function tailFile(filePath: string, lines: number): Promise<string>
       }
 
       const allLines = collected.split('\n');
-      return allLines.slice(-lines).join('\n');
+      return allLines.slice(-keepLines).join('\n');
     } finally {
       await fh.close();
     }
@@ -209,11 +213,16 @@ export async function tailFile(filePath: string, lines: number): Promise<string>
 /** Trim a file to its last N lines. Returns new size in bytes. */
 export async function trimFileToLines(filePath: string, keepLines: number): Promise<number> {
   const content = await readFile(filePath, 'utf-8');
+  if (!Number.isFinite(keepLines) || keepLines <= 0) {
+    await writeFile(filePath, '', 'utf-8');
+    return 0;
+  }
+  const keep = Math.floor(keepLines);
   const allLines = content.split('\n');
-  if (allLines.length <= keepLines) {
+  if (allLines.length <= keep) {
     return Buffer.byteLength(content, 'utf-8');
   }
-  const trimmed = allLines.slice(-keepLines).join('\n');
+  const trimmed = allLines.slice(-keep).join('\n');
   await writeFile(filePath, trimmed, 'utf-8');
   return Buffer.byteLength(trimmed, 'utf-8');
 }

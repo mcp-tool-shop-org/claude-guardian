@@ -58,6 +58,7 @@ export class Budget {
    *   - critical: cap = criticalCap (1)
    */
   adjustCap(riskLevel: RiskLevel, now: number = Date.now()): boolean {
+    const safeNow = Number.isFinite(now) ? now : Date.now();
     const oldCap = this.data.currentCap;
 
     if (riskLevel === 'critical') {
@@ -69,12 +70,17 @@ export class Budget {
       this.data.okSinceAt = null;
       this.data.capSetByRisk = 'warn';
     } else {
-      // ok — start or continue hysteresis timer
+      // ok — start or continue hysteresis timer (reset if missing, invalid, or future-skewed)
       if (this.data.okSinceAt === null) {
-        this.data.okSinceAt = new Date(now).toISOString();
+        this.data.okSinceAt = new Date(safeNow).toISOString();
+      } else {
+        const parsedOkSince = new Date(this.data.okSinceAt).getTime();
+        if (!Number.isFinite(parsedOkSince) || safeNow < parsedOkSince) {
+          this.data.okSinceAt = new Date(safeNow).toISOString();
+        }
       }
 
-      const okDuration = (now - new Date(this.data.okSinceAt).getTime()) / 1000;
+      const okDuration = Math.max(0, (safeNow - new Date(this.data.okSinceAt).getTime()) / 1000);
       if (okDuration >= BUDGET_THRESHOLDS.hysteresisSeconds) {
         this.data.currentCap = this.data.baseCap;
         this.data.capSetByRisk = null;
@@ -83,7 +89,7 @@ export class Budget {
     }
 
     if (this.data.currentCap !== oldCap) {
-      this.data.capChangedAt = new Date(now).toISOString();
+      this.data.capChangedAt = new Date(safeNow).toISOString();
       return true;
     }
     return false;
@@ -97,11 +103,11 @@ export class Budget {
       slotsAvailable: this.slotsAvailable,
     };
 
-    if (n <= 0) {
+    if (!Number.isSafeInteger(n) || n <= 0) {
       return { granted: false, lease: null, reason: 'Slots must be > 0', ...base };
     }
 
-    if (ttlSeconds <= 0) {
+    if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
       return { granted: false, lease: null, reason: 'TTL must be > 0', ...base };
     }
 
@@ -115,12 +121,18 @@ export class Budget {
     }
 
     const now = new Date();
+    const expiresMs = now.getTime() + ttlSeconds * 1000;
+    const MAX_DATE_MS = 8_640_000_000_000_000;
+    if (!Number.isFinite(expiresMs) || expiresMs > MAX_DATE_MS) {
+      return { granted: false, lease: null, reason: 'TTL exceeds maximum valid timestamp', ...base };
+    }
+
     const lease: BudgetLease = {
       id: randomUUID(),
       slots: n,
       reason,
       grantedAt: now.toISOString(),
-      expiresAt: new Date(now.getTime() + ttlSeconds * 1000).toISOString(),
+      expiresAt: new Date(expiresMs).toISOString(),
     };
 
     this.data.leases.push(lease);
@@ -145,16 +157,25 @@ export class Budget {
 
   /** Expire any leases past their TTL. Returns expired lease details. */
   expireLeases(now: number = Date.now()): BudgetLease[] {
-    const expired = this.data.leases.filter(l => new Date(l.expiresAt).getTime() <= now);
-    this.data.leases = this.data.leases.filter(l => new Date(l.expiresAt).getTime() > now);
+    const safeNow = Number.isFinite(now) ? now : Date.now();
+    const isExpired = (l: BudgetLease): boolean => {
+      const exp = new Date(l.expiresAt).getTime();
+      return !Number.isFinite(exp) || exp <= safeNow;
+    };
+    const expired = this.data.leases.filter(isExpired);
+    this.data.leases = this.data.leases.filter(l => !isExpired(l));
     return expired;
   }
 
   /** Summary for display. */
   summarize(now: number = Date.now()): BudgetSummary {
+    const safeNow = Number.isFinite(now) ? now : Date.now();
     let hysteresisRemaining = 0;
     if (this.data.okSinceAt && this.data.currentCap < this.data.baseCap) {
-      const okDuration = (now - new Date(this.data.okSinceAt).getTime()) / 1000;
+      const okSinceMs = new Date(this.data.okSinceAt).getTime();
+      const okDuration = Number.isFinite(okSinceMs)
+        ? Math.max(0, (safeNow - okSinceMs) / 1000)
+        : 0;
       hysteresisRemaining = Math.max(0, Math.round(BUDGET_THRESHOLDS.hysteresisSeconds - okDuration));
     }
 

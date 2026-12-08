@@ -182,14 +182,17 @@ export function assessHangRisk(
   compositeQuietSeconds: number,
 ): HangRisk {
   const reasons: string[] = [];
+  const safeHangThreshold = Number.isFinite(hangThresholdSeconds) ? Math.max(0, hangThresholdSeconds) : 0;
+  const safeProcessAge = Number.isFinite(processAgeSeconds) ? Math.max(0, processAgeSeconds) : 0;
+  const safeQuiet = Number.isFinite(compositeQuietSeconds) ? Math.max(0, compositeQuietSeconds) : 0;
 
   // Grace window
-  const graceRemaining = Math.max(0, THRESHOLDS.graceWindowSeconds - processAgeSeconds);
+  const graceRemaining = Math.max(0, THRESHOLDS.graceWindowSeconds - safeProcessAge);
   const inGrace = graceRemaining > 0;
 
   // Signal A: log quiet
   const logQuiet = activity.logLastModifiedSecondsAgo < 0 ||
-    activity.logLastModifiedSecondsAgo > hangThresholdSeconds;
+    activity.logLastModifiedSecondsAgo > safeHangThreshold;
 
   // Signal B: CPU low across all processes
   const cpuLow = !activity.cpuActive;
@@ -212,7 +215,7 @@ export function assessHangRisk(
   }
 
   // Disk check
-  const diskLow = diskFreeGB >= 0 && diskFreeGB < 5;
+  const diskLow = Number.isFinite(diskFreeGB) && diskFreeGB >= 0 && diskFreeGB < 5;
   if (diskLow) {
     reasons.push(`Disk free: ${diskFreeGB}GB (< 5GB threshold)`);
   }
@@ -225,14 +228,14 @@ export function assessHangRisk(
     if (diskLow) {
       level = 'warn';
     }
-  } else if (compositeQuiet && compositeQuietSeconds > hangThresholdSeconds) {
+  } else if (compositeQuiet && safeQuiet > safeHangThreshold) {
     // Both signals quiet beyond threshold
-    if (compositeQuietSeconds > hangThresholdSeconds + THRESHOLDS.criticalAfterSeconds) {
+    if (safeQuiet > safeHangThreshold + THRESHOLDS.criticalAfterSeconds) {
       level = 'critical';
-      reasons.push(`No activity for ${compositeQuietSeconds}s (logs quiet + CPU low) — critical threshold exceeded`);
+      reasons.push(`No activity for ${safeQuiet}s (logs quiet + CPU low) — critical threshold exceeded`);
     } else {
       level = 'warn';
-      reasons.push(`No activity for ${compositeQuietSeconds}s (logs quiet + CPU low)`);
+      reasons.push(`No activity for ${safeQuiet}s (logs quiet + CPU low)`);
     }
   } else if (diskLow) {
     level = 'warn';
@@ -242,8 +245,8 @@ export function assessHangRisk(
 
   return {
     level,
-    noActivitySeconds: compositeQuiet ? compositeQuietSeconds : 0,
-    cpuLowSeconds: cpuLow ? compositeQuietSeconds : 0,
+    noActivitySeconds: compositeQuiet ? safeQuiet : 0,
+    cpuLowSeconds: cpuLow ? safeQuiet : 0,
     cpuHot,
     memoryHigh,
     diskLow,

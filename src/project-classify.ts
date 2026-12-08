@@ -49,13 +49,13 @@ async function readText(path: string): Promise<string | null> {
 
 /** Extract a port number from a script string (e.g., "--port 4321", "-p 3000"). */
 export function extractPort(script: string): number | undefined {
-  // Match --port N, -p N, :N (common in dev server args)
+  // Match --port N, -p N, PORT=N at token boundaries
   const patterns = [
-    /--port\s+(\d+)/,
-    /-p\s+(\d+)/,
-    /--port=(\d+)/,
-    /-p=(\d+)/,
-    /PORT=(\d+)/,
+    /(?:^|\s)--port\s+(\d+)\b/,
+    /(?:^|\s)-p\s+(\d+)\b/,
+    /(?:^|\s)--port=(\d+)\b/,
+    /(?:^|\s)-p=(\d+)\b/,
+    /(?:^|\s)PORT=(\d+)\b/,
   ];
   for (const pattern of patterns) {
     const match = script.match(pattern);
@@ -129,8 +129,22 @@ export async function classifyProject(dir: string): Promise<ProjectClassificatio
     markers.push('package.json');
     try {
       const pkg = JSON.parse(pkgContent);
-      const scripts = pkg.scripts ?? {};
-      const devScript: string = scripts.dev ?? scripts.start ?? '';
+      if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) {
+        return {
+          kind: 'unknown',
+          isWeb: false,
+          confidence: 'low',
+          markers,
+        };
+      }
+      const scripts = pkg.scripts && typeof pkg.scripts === 'object' && !Array.isArray(pkg.scripts)
+        ? pkg.scripts
+        : {};
+      const devScript: string = typeof scripts.dev === 'string'
+        ? scripts.dev
+        : typeof scripts.start === 'string'
+          ? scripts.start
+          : '';
 
       // Check if any web framework keyword appears in the dev/start script
       const isWebScript = WEB_FRAMEWORKS.some((fw) => devScript.toLowerCase().includes(fw));
@@ -140,7 +154,7 @@ export async function classifyProject(dir: string): Promise<ProjectClassificatio
         return {
           kind: 'web-node',
           isWeb: true,
-          devCommand: scripts.dev ? 'npm run dev' : 'npm start',
+          devCommand: typeof scripts.dev === 'string' ? 'npm run dev' : 'npm start',
           devPort: port,
           confidence: 'high',
           markers,
@@ -148,13 +162,15 @@ export async function classifyProject(dir: string): Promise<ProjectClassificatio
       }
 
       // Check dependencies for web frameworks (lower confidence)
-      const allDeps = { ...pkg.dependencies, ...pkg.devDependencies };
+      const deps = pkg.dependencies && typeof pkg.dependencies === 'object' && !Array.isArray(pkg.dependencies) ? pkg.dependencies : {};
+      const devDeps = pkg.devDependencies && typeof pkg.devDependencies === 'object' && !Array.isArray(pkg.devDependencies) ? pkg.devDependencies : {};
+      const allDeps = { ...deps, ...devDeps };
       const hasWebDep = WEB_FRAMEWORKS.some((fw) => fw in allDeps || `@${fw}/core` in allDeps);
       if (hasWebDep) {
         return {
           kind: 'web-node',
           isWeb: true,
-          devCommand: scripts.dev ? 'npm run dev' : scripts.start ? 'npm start' : undefined,
+          devCommand: typeof scripts.dev === 'string' ? 'npm run dev' : typeof scripts.start === 'string' ? 'npm start' : undefined,
           devPort: devScript ? extractPort(devScript) : undefined,
           confidence: 'medium',
           markers,

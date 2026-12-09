@@ -40,8 +40,8 @@ jobs:
           # Create a mock Claude project dir so guardian has something to scan
           mkdir -p /tmp/claude-test/.claude/projects
           echo "test log content" > /tmp/claude-test/.claude/projects/test.jsonl
-          node dist/cli.js status 2>&1 | tee /tmp/status.log
-          if [ $? -eq 0 ]; then
+          set -o pipefail
+          if node dist/cli.js status 2>&1 | tee /tmp/status.log; then
             echo "status=pass" >> "$GITHUB_OUTPUT"
           else
             echo "status=fail" >> "$GITHUB_OUTPUT"
@@ -50,8 +50,8 @@ jobs:
       - name: "Step: run-preflight"
         id: preflight
         run: |
-          node dist/cli.js preflight --dry-run 2>&1 | tee /tmp/preflight.log
-          if [ $? -eq 0 ]; then
+          set -o pipefail
+          if node dist/cli.js preflight --dry-run 2>&1 | tee /tmp/preflight.log; then
             echo "status=pass" >> "$GITHUB_OUTPUT"
           else
             echo "status=fail" >> "$GITHUB_OUTPUT"
@@ -156,6 +156,14 @@ jobs:
           echo "Submission built:"
           jq '.run_id, .overall_verdict' /tmp/submission.json
 
+      - name: Verdict gate
+        run: |
+          VERDICT="${{ steps.verdict.outputs.verdict }}"
+          if [ "$VERDICT" != "pass" ]; then
+            echo "::error::Dogfood verdict was '$VERDICT' (expected 'pass')"
+            exit 1
+          fi
+
       - name: Dispatch to testing-os
         env:
           GH_TOKEN: ${{ secrets.DOGFOOD_TOKEN }}
@@ -168,9 +176,28 @@ jobs:
             exit 0
           fi
 
-          jq -n --argjson sub "$SUBMISSION" \
-            '{"event_type":"dogfood_submission","client_payload":{"submission":$sub}}' \
-            | gh api repos/dogfood-lab/testing-os/dispatches \
-              --input - --silent
+          PAYLOAD=$(jq -n --argjson sub "$SUBMISSION" \
+            '{"event_type":"dogfood_submission","client_payload":{"submission":$sub}}')
 
-          echo "Dispatched $RUN_ID to testing-os"
+          ERR_FILE=$(mktemp)
+          set +e
+          printf '%s' "$PAYLOAD" | gh api repos/dogfood-lab/testing-os/dispatches \
+            --input - --silent 2>"$ERR_FILE"
+          RC=$?
+          set -e
+
+          if [ "$RC" -eq 0 ]; then
+            rm -f "$ERR_FILE"
+            echo "Dispatched $RUN_ID to testing-os"
+            exit 0
+          fi
+
+          cat "$ERR_FILE" >&2
+          if grep -qE 'HTTP (401|403)' "$ERR_FILE"; then
+            rm -f "$ERR_FILE"
+            echo "::warning::DOGFOOD_TOKEN lacks dispatch access to dogfood-lab/testing-os — skipping telemetry dispatch"
+            exit 0
+          fi
+
+          rm -f "$ERR_FILE"
+          exit "$RC"

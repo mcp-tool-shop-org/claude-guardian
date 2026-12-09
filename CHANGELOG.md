@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.5] - 2026-12-08
+
+- chore(security): add OpenSSF Scorecard workflow and harden CI/release workflows with least-privilege permissions, `persist-credentials: false`, Node 24 OIDC publishing, and immutable draft-then-publish GitHub Releases (#39, #40)
+- test(fuzz): add `fast-check` property-based fuzz suite and input hardening across budget, doctor, fs-utils, process-monitor, and project-classify (#40)
+- docs(security): add `CONTRIBUTING.md`, update `SECURITY.md`, and add OpenSSF Best Practices Passing badge (#40, #41)
+
 ## [1.2.4] - 2026-12-06
 
 - fix(mcp): declare behavior-accurate 4-hint ToolAnnotations across all 10 tools (#37)

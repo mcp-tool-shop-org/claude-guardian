@@ -240,24 +240,28 @@
       "externals": 0,
       "files": [
         {
-          "hash": "ebb9f62cf3535469ba3424dada945f3ba4d99d5b5eb0321428fc1ef5edfe2414",
+          "hash": "92f6c1d3318bf11542c2b89d1fd40c5026ce6756adcbf5d95f60873de7c251c1",
           "path": ".github/dependabot.yml"
         },
         {
-          "hash": "f6bb116aa9e7bda92227640c0ceed659c3205b9c6a52163ecc51a7e61a71cbfb",
+          "hash": "b676061a99b7dbbfeb882056b640a796f36d4d4a21ccc8c7e6b70b411db0883a",
           "path": ".github/workflows/ci.yml"
         },
         {
-          "hash": "12ae02fdddabab770bfb968c2151824158ed8f6597c68d510469250365b14786",
+          "hash": "24865339f6c44721f4107ee481a66fa13742f2055179ebd2e8178768b4c1b9f1",
           "path": ".github/workflows/dogfood.yml"
         },
         {
-          "hash": "5c6b605dced7dbb45be26cae229bf1aa3ec0f4fd7c9e14df19618641f2beed57",
+          "hash": "5b38ff532ec6956cf5f5eea2993dc4bd05cbd793027b60ea9d2ac4d8b7d7a210",
           "path": ".github/workflows/pages.yml"
         },
         {
-          "hash": "4aaaf876a09fae0519b28cc5e426e75001857adfe87a603a3593643bd6da08d7",
+          "hash": "c1cc19a169009e176a48476c32bd81e64f374e49da9e3121204df6dcf5f3e9d1",
           "path": ".github/workflows/release.yml"
+        },
+        {
+          "hash": "6f8db1598ae7276683f02e7d80b023d80534447bbdad26a181183e8d6ed5d42b",
+          "path": ".github/workflows/scorecard.yml"
         }
       ],
       "globs": [
@@ -306,8 +310,12 @@
           "path": ".gitignore"
         },
         {
-          "hash": "aba7c9d9fdeb34a6c295d1bc83ecdfde516e7c51370a83165aa32fdca5b454e4",
+          "hash": "658f47334021992045beefc2cd2033c52eb2ed398eb4b4b88586c6088a99dd26",
           "path": "CHANGELOG.md"
+        },
+        {
+          "hash": "a0fb9e7b43038cd051691fc399942f4f8a63d3c010eacb1bf201a62cba8d4a58",
+          "path": "CONTRIBUTING.md"
         },
         {
           "hash": "600e3ff48b02c97d129ab5669ea4f074af55971a87623eea0539ef32ed4d7da2",
@@ -338,7 +346,7 @@
           "path": "README.ja.md"
         },
         {
-          "hash": "84663ccc6ffde8258625d71412e1d38e188dcfa0233e28cafc20d2173c28fd5a",
+          "hash": "397bd80fd63ec98db557178474c0fce56de2e31c6e61935b141c6f31bcc2d847",
           "path": "README.md"
         },
         {
@@ -354,7 +362,7 @@
           "path": "SCORECARD.md"
         },
         {
-          "hash": "667661af0d64dbf77d1206bc6ccd2dd42f9a8f24465accd93397ac1b3e3b197d",
+          "hash": "6db9c5729fbf3558dffb09d420b905cce2ab1d201fdd554df41b8578a4ae1d9e",
           "path": "SECURITY.md"
         },
         {
@@ -366,15 +374,15 @@
           "path": "codecov.yml"
         },
         {
-          "hash": "a4313ceb0959bf7708ac4dbce997c572766abee44a93eee8f0e3caae9c478a70",
+          "hash": "661c58c358a66058f7bb67387206e3db3992519a575b3a5bfdb5d3d556e9f2ae",
           "path": "package-lock.json"
         },
         {
-          "hash": "e5127296dade37913467cc0012e389cecc7434b8bbe34af69af35e9e58285282",
+          "hash": "ed6984503824132f2641812520f9e9770a725690c03d2e63d6b2a9d76fdb10b6",
           "path": "package.json"
         },
         {
-          "hash": "9ba5bb43adb43f4930963569d78f2f80acb847a991803ffd81cc00d1fae318c9",
+          "hash": "225ef08ce338ed5b99a914093542e718d9afcf34c0ae54d89a164891030a442a",
           "path": "tsconfig.json"
         },
         {
@@ -422,7 +430,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "2055cae4e5decaec0948f84141d32870844cb8b209327571053fe2a0d61fbd02",
+          "hash": "120acd7420e4d752b0431156bd6b43b470cd5c98d16ab0c4c98c48d182f39e37",
           "importNames": [
             {
               "form": "import",
@@ -478,12 +486,57 @@
           "path": "site/astro.config.mjs"
         },
         {
-          "hash": "c7c4430187f65ae5492eb9b95e4662ad80a1ec0e0a07c487461e14e709a3d466",
+          "hash": "1cddf2e83c206ddc3bdbab2989fa44ebbcc3ae8be687af559ec5423b30f7a488",
           "path": "site/package-lock.json"
         },
         {
-          "hash": "17ed487ab5049bb52f8c5e35f77f21be7da639f1fb6a3fa70e9b02ffabfe7be6",
+          "hash": "71fe05a61314b3de5d0fdfab7dd4ab4c16809e0e24fc72a0f4873343da490d3b",
           "path": "site/package.json"
+        },
+        {
+          "hash": "1ca761db7fc29eb1e6d51988172c5de1f1666394321a8a12d1e813f0e459c24f",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 2,
+              "names": [],
+              "purl": "pkg:npm/%40astrojs/starlight",
+              "sideEffect": true,
+              "specifier": "@astrojs/starlight/style/markdown.css",
+              "typeOnly": false
+            }
+          ],
+          "packages": [
+            {
+              "manifest": "site/package.json",
+              "purl": "pkg:npm/%40astrojs/starlight"
+            }
+          ],
+          "path": "site/src/components/MarkdownContent.astro"
+        },
+        {
+          "hash": "e3edc1a197668ca839e3da1ccd65929bdfd36a2528876f7a07b621db5f0db760",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 2,
+              "names": [
+                {
+                  "name": "Icon"
+                }
+              ],
+              "purl": "pkg:npm/%40astrojs/starlight",
+              "specifier": "@astrojs/starlight/components",
+              "typeOnly": false
+            }
+          ],
+          "packages": [
+            {
+              "manifest": "site/package.json",
+              "purl": "pkg:npm/%40astrojs/starlight"
+            }
+          ],
+          "path": "site/src/components/Search.astro"
         },
         {
           "constantOnly": true,
@@ -555,7 +608,7 @@
           "path": "site/src/content/docs/handbook/security.md"
         },
         {
-          "hash": "391533713539035d3c92282579d43de0f137067867fdb502d7eaea3c74601d2a",
+          "hash": "30f128b9dde4a35c8ed45b810dd662c9fbcd5c5c25035ed8f5855dc6e4bbb6d4",
           "importNames": [
             {
               "form": "import",
@@ -685,11 +738,11 @@
           "path": "site/src/site-config.ts"
         },
         {
-          "hash": "29ee8df91833e694bdba973126b34a6177de4cf01dab6d9ef7d3126e8e2b67fb",
+          "hash": "ea7adada31475526b07e4e328ba2baeec10cf46c6ee3b633a96f8c33bf43a1e5",
           "path": "site/src/styles/global.css"
         },
         {
-          "hash": "0d11beabe574a2269bdaa467f06d03254f61512b287b43d6205d8d46d28f9270",
+          "hash": "8ed07dbd8841a1f1630eac47fa2bfdfaabaa1c2cf72a7fa3b2608892b67e9390",
           "path": "site/src/styles/starlight-custom.css"
         },
         {
@@ -708,7 +761,7 @@
       "unresolvedSites": 0
     },
     {
-      "dynamicReads": 3,
+      "dynamicReads": 1,
       "dynamicSpawns": 6,
       "dynamicSpawnsInTests": 0,
       "dynamicWrites": 1,
@@ -767,7 +820,7 @@
           "path": "src/budget-store.ts"
         },
         {
-          "hash": "e7bc4c725926cb6e9b59a2478712c513b22ea1fdd29f261764d98f6a120e22d3",
+          "hash": "d1b5d07fe6b69b6256bbcf0356a0680d9fc71678bccfa4b3ebd5b0c035886e98",
           "importOrder": [
             "src/defaults.ts",
             "src/process-monitor.ts",
@@ -781,7 +834,7 @@
           "path": "src/budget.ts"
         },
         {
-          "hash": "c4cbd249190712298aa5691f737e4460875ae53acb341c5abe69e3c353233dfc",
+          "hash": "90c6edf6887840a9d7eae4270cc89421f685abc3f7df1c082368847c91de5f16",
           "importNames": [
             {
               "form": "import",
@@ -837,7 +890,7 @@
             {
               "calls": [
                 {
-                  "line": 417,
+                  "line": 415,
                   "name": "toCliText",
                   "target": null
                 }
@@ -868,23 +921,114 @@
             "collectSystemInfo",
             "formatDoctorReport",
             "generateBundle",
+            "validateBundleOutputPath",
             "validateOutputPath"
           ],
           "failurePaths": [
             {
+              "in": "realpathWithMissingTail",
+              "kind": "catch",
+              "line": 126
+            },
+            {
+              "in": "realpathWithMissingTail",
+              "kind": "throw",
+              "line": 129
+            },
+            {
               "in": "validateOutputPath",
               "kind": "throw",
-              "line": 98
+              "line": 149
+            },
+            {
+              "in": "validateOutputPath",
+              "kind": "throw",
+              "line": 153
+            },
+            {
+              "in": "validateBundleOutputPath",
+              "kind": "throw",
+              "line": 173
+            },
+            {
+              "in": "validateBundleOutputPath",
+              "kind": "throw",
+              "line": 180
+            },
+            {
+              "in": "validateBundleOutputPath",
+              "kind": "throw",
+              "line": 182
+            },
+            {
+              "in": "validateBundleOutputPath",
+              "kind": "catch",
+              "line": 183
+            },
+            {
+              "in": "validateBundleOutputPath",
+              "kind": "throw",
+              "line": 186
+            },
+            {
+              "in": "validateBundleOutputPath",
+              "kind": "throw",
+              "line": 200
+            },
+            {
+              "in": "validateBundleOutputPath",
+              "kind": "catch",
+              "line": 202
+            },
+            {
+              "in": "validateBundleOutputPath",
+              "kind": "throw",
+              "line": 207
+            },
+            {
+              "in": "validateBundleOutputPath",
+              "kind": "throw",
+              "line": 215
+            },
+            {
+              "in": "validateBundleOutputPath",
+              "kind": "throw",
+              "line": 219
+            },
+            {
+              "in": "createZipBundle",
+              "kind": "catch",
+              "line": 314
+            },
+            {
+              "in": "createZipBundle",
+              "kind": "throw",
+              "line": 316
+            },
+            {
+              "in": "createZipBundle",
+              "kind": "throw",
+              "line": 318
+            },
+            {
+              "in": "createZipBundle",
+              "kind": "catch",
+              "line": 399
+            },
+            {
+              "in": "createZipBundle",
+              "kind": "throw",
+              "line": 402
             }
           ],
-          "hash": "9a86adb982f236dd534e94b264d08fa1cbe1fc1dfddc8eb21ca94fb46d27d510",
+          "hash": "2806f54b7b2267db6a846d328e88291d956dc0273fd8dbef381230e4dad4e235",
           "importNames": [
             {
               "form": "import",
               "line": 4,
               "names": [
                 {
-                  "name": "default"
+                  "name": "ZipArchive"
                 }
               ],
               "purl": "pkg:npm/archiver",
@@ -930,6 +1074,8 @@
         {
           "exports": [
             "bytesToMB",
+            "countJsonlEntries",
+            "createFsLimiter",
             "dirSize",
             "fileSize",
             "getDiskFreeGB",
@@ -938,6 +1084,7 @@
             "listFilesWithStats",
             "pathExists",
             "readJournal",
+            "readJsonlTail",
             "tailFile",
             "trimFileToLines",
             "writeJournalEntry"
@@ -946,65 +1093,90 @@
             {
               "in": "fileSize",
               "kind": "catch",
-              "line": 14
-            },
-            {
-              "in": "dirSize",
-              "kind": "catch",
-              "line": 32
-            },
-            {
-              "in": "listFilesRecursive",
-              "kind": "catch",
               "line": 51
             },
             {
-              "in": "listFilesWithStats",
+              "in": "walk",
               "kind": "catch",
-              "line": 77
+              "line": 68
             },
             {
-              "in": "listFilesWithStats",
+              "in": "walk",
               "kind": "catch",
-              "line": 82
+              "line": 108
             },
             {
-              "in": "getDiskFreeGB",
+              "in": "walk",
               "kind": "catch",
-              "line": 117
-            },
-            {
-              "in": "getDiskFreeGB",
-              "kind": "catch",
-              "line": 129
+              "line": 147
             },
             {
               "in": "getDiskFreeGB",
-              "kind": "catch",
-              "line": 143
-            },
-            {
-              "in": "tailFile",
               "kind": "catch",
               "line": 204
             },
             {
-              "in": "readJournal",
+              "in": "getDiskFreeGB",
               "kind": "catch",
-              "line": 240
+              "line": 216
             },
             {
-              "in": "readJournal",
+              "in": "getDiskFreeGB",
               "kind": "catch",
-              "line": 248
+              "line": 230
+            },
+            {
+              "in": "tailFile",
+              "kind": "catch",
+              "line": 345
+            },
+            {
+              "in": "trimFileToLines",
+              "kind": "catch",
+              "line": 396
+            },
+            {
+              "in": "trimFileToLines",
+              "kind": "throw",
+              "line": 398
+            },
+            {
+              "in": "readJsonlTail",
+              "kind": "catch",
+              "line": 427
+            },
+            {
+              "in": "readJsonlTail",
+              "kind": "catch",
+              "line": 432
+            },
+            {
+              "in": "readJsonlTail",
+              "kind": "catch",
+              "line": 481
+            },
+            {
+              "in": "readJsonlTail",
+              "kind": "catch",
+              "line": 495
+            },
+            {
+              "in": "countJsonlEntries",
+              "kind": "catch",
+              "line": 514
+            },
+            {
+              "in": "countJsonlEntries",
+              "kind": "catch",
+              "line": 519
             },
             {
               "in": "pathExists",
               "kind": "catch",
-              "line": 263
+              "line": 549
             }
           ],
-          "hash": "25624060ad35351c56392674b0a86b6ef09c0f28e28de3f1c4d7a9d720518ccf",
+          "hash": "e5152a5ae4a2c025173f1d8727d8570a9f7f86dac431294d4b8ed7ee2316b30d",
           "importOrder": [
             "src/types.ts",
             "src/defaults.ts"
@@ -1049,21 +1221,10 @@
           "exports": [
             "readIncidentLog"
           ],
-          "failurePaths": [
-            {
-              "in": "readIncidentLog",
-              "kind": "catch",
-              "line": 129
-            },
-            {
-              "in": "readIncidentLog",
-              "kind": "catch",
-              "line": 135
-            }
-          ],
-          "hash": "199e5c0a889adeb8c3733baccc4d9b8998e56bc059f09caa9adf66d84beaae9d",
+          "hash": "f3277bb815bee1c2dcf414a05b8143f1ca1abbda24de69080396f7e64ea02495",
           "importsFiles": [
             "src/defaults.ts",
+            "src/fs-utils.ts",
             "src/process-monitor.ts"
           ],
           "path": "src/incident.ts"
@@ -1085,6 +1246,7 @@
         {
           "exports": [
             "cleanStaleSessions",
+            "collectLogSnapshot",
             "fixLogs",
             "formatFixReport",
             "formatPreflightReport",
@@ -1093,57 +1255,47 @@
           ],
           "failurePaths": [
             {
-              "in": "scanLogs",
+              "in": "walkNested",
               "kind": "catch",
-              "line": 49
+              "line": 98
             },
             {
-              "in": "scanLogs",
+              "in": "walkProject",
               "kind": "catch",
-              "line": 88
+              "line": 130
             },
             {
-              "in": "scanLogs",
+              "in": "collectLogSnapshot",
               "kind": "catch",
-              "line": 97
-            },
-            {
-              "in": "fixLogs",
-              "kind": "catch",
-              "line": 176
+              "line": 185
             },
             {
               "in": "fixLogs",
               "kind": "catch",
-              "line": 205
+              "line": 374
             },
             {
               "in": "fixLogs",
               "kind": "catch",
-              "line": 221
-            },
-            {
-              "in": "fixLogs",
-              "kind": "catch",
-              "line": 249
+              "line": 405
             },
             {
               "in": "cleanStaleSessions",
               "kind": "catch",
-              "line": 365
+              "line": 552
             },
             {
               "in": "cleanStaleSessions",
               "kind": "catch",
-              "line": 406
+              "line": 593
             },
             {
               "in": "cleanStaleSessions",
               "kind": "catch",
-              "line": 435
+              "line": 622
             }
           ],
-          "hash": "a0e1451309ddd335cda286a07d374b75278ea8fdd6dfd9bb4b92e9197119f7f6",
+          "hash": "8dff81d9f16913f654d9785d47f85241b4c5cb48a43c7dedec44a3a20271f6bf",
           "importOrder": [
             "src/types.ts",
             "src/defaults.ts",
@@ -1166,60 +1318,60 @@
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 101
+              "line": 109
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 129
+              "line": 146
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 151
+              "line": 182
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 222
+              "line": 260
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 234
+              "line": 272
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 273
+              "line": 320
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 304
+              "line": 360
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 335
+              "line": 400
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 389
+              "line": 462
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 429
+              "line": 510
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 513
+              "line": 603
             }
           ],
-          "hash": "79fdda506a00d987a83b4093963d4344eac44a3fbebbbaf5edfe02970bb62577",
+          "hash": "f71b3fdaff37a07f04f4729fc7c7ac5829620205ac00890dad5aef370ea34851",
           "importNames": [
             {
               "form": "import",
@@ -1339,7 +1491,7 @@
               "line": 116
             }
           ],
-          "hash": "b3d61b870054c40183bb0fb7f5bb4c6832bd7df224963757e5fb3c6f0cf47723",
+          "hash": "1d3b14df4c3f5f4983bfbca5c07857c67885637aa31a5cd5a88156a11ef77905",
           "importNames": [
             {
               "form": "import",
@@ -1385,15 +1537,15 @@
             {
               "in": "classifyProject",
               "kind": "catch",
-              "line": 171
+              "line": 187
             },
             {
               "in": "findCsprojFiles",
               "kind": "catch",
-              "line": 239
+              "line": 255
             }
           ],
-          "hash": "9cef3787600d97c08365c56923de35b106fdbe7ba890ea6c77221ddcdc0b333d",
+          "hash": "0770a4a7c65b4d4a53c831bee5ec5e3fe83e223140a5e487c4483e648e0b1a68",
           "path": "src/project-classify.ts"
         },
         {
@@ -1474,15 +1626,15 @@
             {
               "in": "startWatchDaemon",
               "kind": "catch",
-              "line": 119
+              "line": 117
             },
             {
               "in": "startWatchDaemon",
               "kind": "catch",
-              "line": 197
+              "line": 195
             }
           ],
-          "hash": "525e8984b25ae4e1953567cd6248632e7e2a95d56aadb72b7b9ff4ca9a056d21",
+          "hash": "34218b11ee175a176d9e43ebc1c2ee56363df4a3f9ea078c384242e6b722305a",
           "importOrder": [
             "src/fs-utils.ts",
             "src/defaults.ts",
@@ -1576,22 +1728,22 @@
       "origin": "authored",
       "outsidePlaces": [
         {
-          "reads": 9,
+          "reads": 17,
           "where": [
             "caller"
           ],
-          "writes": 2
+          "writes": 5
         },
         {
-          "reads": 0,
+          "reads": 1,
           "where": [
             "caller",
             "home:.claude-guardian"
           ],
-          "writes": 1
+          "writes": 2
         },
         {
-          "reads": 3,
+          "reads": 1,
           "where": [
             "caller",
             "home:.claude/"
@@ -1606,11 +1758,19 @@
           "writes": 0
         },
         {
-          "reads": 10,
+          "reads": 6,
           "where": [
             "home:.claude-guardian"
           ],
           "writes": 9
+        },
+        {
+          "reads": 2,
+          "where": [
+            "home:.claude-guardian",
+            "home:.claude-guardian/"
+          ],
+          "writes": 0
         },
         {
           "reads": 3,
@@ -1620,20 +1780,20 @@
           "writes": 5
         },
         {
-          "reads": 4,
+          "reads": 2,
           "where": [
             "home:.claude/"
           ],
           "writes": 0
         }
       ],
-      "outsideReads": 30,
-      "outsideWrites": 17,
+      "outsideReads": 33,
+      "outsideWrites": 21,
       "role": "code",
       "testRunners": [
         "vitest"
       ],
-      "testedBy": 20,
+      "testedBy": 22,
       "unresolvedNamed": [
         {
           "path": "src/mcp-server.ts",
@@ -1819,7 +1979,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "b3f2f24bb78d7dac076e929a417cf26a016333fc4878ed41068318f57e83cdc6",
+          "hash": "8df9b90e98328dd71055b25e067f9e03044deec47494135d47a3554fa17b97ee",
           "importNames": [
             {
               "form": "import",
@@ -1833,18 +1993,60 @@
                 },
                 {
                   "name": "expect"
+                },
+                {
+                  "name": "beforeEach"
+                },
+                {
+                  "name": "afterEach"
                 }
               ],
               "purl": "pkg:npm/vitest",
               "specifier": "vitest",
               "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 5,
+              "names": [
+                {
+                  "name": "Client"
+                }
+              ],
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk",
+              "specifier": "@modelcontextprotocol/sdk/client/index.js",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 6,
+              "names": [
+                {
+                  "name": "InMemoryTransport"
+                }
+              ],
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk",
+              "specifier": "@modelcontextprotocol/sdk/inMemory.js",
+              "typeOnly": false
             }
           ],
-          "importsFiles": [
+          "importOrder": [
             "src/doctor.ts",
+            "src/types.ts",
+            "src/mcp-server.ts",
+            "src/defaults.ts"
+          ],
+          "importsFiles": [
+            "src/defaults.ts",
+            "src/doctor.ts",
+            "src/mcp-server.ts",
             "src/types.ts"
           ],
           "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/%40modelcontextprotocol/sdk"
+            },
             {
               "manifest": "package.json",
               "purl": "pkg:npm/vitest"
@@ -1885,6 +2087,78 @@
             }
           ],
           "path": "tests/errors.test.ts",
+          "testFramework": "vitest"
+        },
+        {
+          "hash": "9287086b7555812b75568267e9176b8e7eb0af4912c9392bc91b3e1ed5f3126e",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "afterEach"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            },
+            {
+              "form": "import",
+              "line": 2,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/fast-check",
+              "specifier": "fast-check",
+              "typeOnly": false
+            }
+          ],
+          "importOrder": [
+            "src/doctor.ts",
+            "src/budget.ts",
+            "src/budget-store.ts",
+            "src/defaults.ts",
+            "src/process-monitor.ts",
+            "src/state.ts",
+            "src/recovery-plan.ts",
+            "src/project-classify.ts",
+            "src/fs-utils.ts"
+          ],
+          "importsFiles": [
+            "src/budget-store.ts",
+            "src/budget.ts",
+            "src/defaults.ts",
+            "src/doctor.ts",
+            "src/fs-utils.ts",
+            "src/process-monitor.ts",
+            "src/project-classify.ts",
+            "src/recovery-plan.ts",
+            "src/state.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/fast-check"
+            },
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
+          ],
+          "path": "tests/guardian-fuzz.test.ts",
           "testFramework": "vitest"
         },
         {
@@ -2049,7 +2323,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "acccdb5415188d9a81dca2290813953fb462ee69da2757601a7f053b12df60ce",
+          "hash": "83da8560e857b54e26d5cd514c8095c8156f0a29877b724e349afc5d2f2ef220",
           "importNames": [
             {
               "form": "import",
@@ -2174,6 +2448,57 @@
             }
           ],
           "path": "tests/nudge.test.ts",
+          "testFramework": "vitest"
+        },
+        {
+          "hash": "0a21e834c01a682c0496042b3ef9234552d68f6b5d08d5dd9ced6821b989a445",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                },
+                {
+                  "name": "beforeEach"
+                },
+                {
+                  "name": "afterEach"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
+          "importOrder": [
+            "src/fs-utils.ts",
+            "src/log-manager.ts",
+            "src/process-monitor.ts",
+            "src/incident.ts",
+            "src/defaults.ts"
+          ],
+          "importsFiles": [
+            "src/defaults.ts",
+            "src/fs-utils.ts",
+            "src/incident.ts",
+            "src/log-manager.ts",
+            "src/process-monitor.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
+          ],
+          "path": "tests/perf-remediations.test.ts",
           "testFramework": "vitest"
         },
         {
@@ -2317,6 +2642,40 @@
             }
           ],
           "path": "tests/recovery-plan.test.ts",
+          "testFramework": "vitest"
+        },
+        {
+          "hash": "ffcae5539d4b01c717a77c4c1efee872b23b92593f4b10c3c20945fac91e145c",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 4,
+              "names": [
+                {
+                  "name": "describe"
+                },
+                {
+                  "name": "it"
+                },
+                {
+                  "name": "expect"
+                }
+              ],
+              "purl": "pkg:npm/vitest",
+              "specifier": "vitest",
+              "typeOnly": false
+            }
+          ],
+          "names": [
+            "site/astro.config.mjs"
+          ],
+          "packages": [
+            {
+              "manifest": "package.json",
+              "purl": "pkg:npm/vitest"
+            }
+          ],
+          "path": "tests/site-a11y.test.ts",
           "testFramework": "vitest"
         },
         {
@@ -2709,7 +3068,7 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 20
+          "files": 23
         }
       ],
       "readers": [],
@@ -2749,7 +3108,7 @@
         {
           "config": "vitest.config.ts",
           "coverage": true,
-          "files": 20,
+          "files": 23,
           "job": "build",
           "junit": true,
           "runner": "vitest",
@@ -2869,10 +3228,23 @@
           "dir": "",
           "job": "dogfood",
           "programs": [
+            "echo"
+          ],
+          "step": "Verdict gate"
+        },
+        {
+          "dir": "",
+          "job": "dogfood",
+          "programs": [
+            "2",
             "cat",
             "echo",
             "gh",
-            "jq"
+            "grep",
+            "jq",
+            "mktemp",
+            "printf",
+            "rm"
           ],
           "step": "Dispatch to testing-os"
         }
@@ -2930,7 +3302,9 @@
       "landings": [],
       "mentions": [],
       "name": "Dogfood",
-      "permissions": [],
+      "permissions": [
+        "contents:read"
+      ],
       "pushes": false,
       "reach": [
         {
@@ -3025,6 +3399,26 @@
       ],
       "elsewhere": [],
       "file": ".github/workflows/pages.yml",
+      "gated": [
+        {
+          "jobs": [
+            "build",
+            "deploy"
+          ],
+          "pushes": false,
+          "sends": [
+            "deploysPages"
+          ],
+          "stages": [],
+          "when": {
+            "branches": [
+              "main"
+            ],
+            "byHand": true,
+            "event": "push"
+          }
+        }
+      ],
       "jobs": [
         {
           "basis": "declared",
@@ -3088,7 +3482,7 @@
         {
           "boundary": "site",
           "depth": 0,
-          "files": 5
+          "files": 7
         }
       ],
       "readers": [],
@@ -3112,7 +3506,7 @@
       "runsCount": 2,
       "secrets": [],
       "sends": {
-        "deploysPages": true,
+        "deploysPages": false,
         "dispatchesTo": [],
         "opensIssues": false,
         "opensIssuesOnFailure": false,
@@ -3123,6 +3517,16 @@
       },
       "stages": [],
       "triggers": [
+        {
+          "branches": [
+            "main"
+          ],
+          "event": "pull_request",
+          "paths": [
+            ".github/workflows/pages.yml",
+            "site/**"
+          ]
+        },
         {
           "branches": [
             "main"
@@ -3152,18 +3556,6 @@
           "dir": "",
           "job": "release",
           "programs": [
-            "echo",
-            "mkdir",
-            "npm",
-            "popd",
-            "pushd"
-          ],
-          "step": "Install npm >=11.5 in a sandbox for OIDC trusted-publishing auth"
-        },
-        {
-          "dir": "",
-          "job": "release",
-          "programs": [
             "echo"
           ],
           "step": "Resolve tag"
@@ -3183,7 +3575,7 @@
           "programs": [
             "npm"
           ],
-          "step": "5"
+          "step": "4"
         },
         {
           "dir": "",
@@ -3216,7 +3608,7 @@
           "programs": [
             "gh"
           ],
-          "step": "Create GitHub Release"
+          "step": "Create draft GitHub Release and publish (immutable release flow)"
         }
       ],
       "elsewhere": [],
@@ -3241,13 +3633,13 @@
             {
               "ranges": [
                 {
-                  "from": "22",
-                  "range": ">=22.0.0 <23.0.0-0"
+                  "from": "24",
+                  "range": ">=24.0.0 <25.0.0-0"
                 }
               ],
               "step": "1",
               "uses": "actions/setup-node",
-              "version": "22"
+              "version": "24"
             }
           ]
         }
@@ -3278,7 +3670,7 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 20
+          "files": 23
         }
       ],
       "readers": [],
@@ -3328,7 +3720,7 @@
       "tests": [
         {
           "config": "vitest.config.ts",
-          "files": 20,
+          "files": 23,
           "job": "release",
           "runner": "vitest",
           "step": "Verify (repo's own contract — test + build + pack shape)",
@@ -3361,6 +3753,75 @@
         "actions/setup-node"
       ],
       "usesWorkflowToken": true
+    },
+    {
+      "checksCount": 0,
+      "commands": [],
+      "elsewhere": [],
+      "file": ".github/workflows/scorecard.yml",
+      "jobs": [
+        {
+          "basis": "declared",
+          "name": "analysis",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
+            }
+          ]
+        }
+      ],
+      "landings": [],
+      "mentions": [],
+      "name": "OpenSSF Scorecard",
+      "permissions": [
+        "actions:read",
+        "contents:read",
+        "id-token:write",
+        "security-events:write"
+      ],
+      "pushes": false,
+      "reach": [],
+      "readers": [],
+      "runs": [],
+      "runsCount": 0,
+      "secrets": [],
+      "sends": {
+        "deploysPages": false,
+        "dispatchesTo": [],
+        "opensIssues": false,
+        "opensIssuesOnFailure": false,
+        "opensPullRequests": false,
+        "publishes": false,
+        "publishesTo": [],
+        "releases": false
+      },
+      "stages": [],
+      "triggers": [
+        {
+          "event": "branch_protection_rule"
+        },
+        {
+          "cron": "37 15 * * 4",
+          "event": "schedule"
+        },
+        {
+          "event": "workflow_dispatch"
+        }
+      ],
+      "uses": [
+        "actions/checkout",
+        "actions/upload-artifact",
+        "github/codeql-action/upload-sarif",
+        "ossf/scorecard-action"
+      ],
+      "usesWorkflowToken": false
     },
     {
       "checksCount": 0,
@@ -3415,8 +3876,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "bd328c8f713411a0d71d71d281cfac8033b88577",
-    "tracked": 136
+    "commit": "320bc6cc09e11ac469813516911ca13e340c5932",
+    "tracked": 143
   },
   "landings": [
     {
@@ -3439,9 +3900,33 @@
           "by": "src/cli.ts",
           "call": "import",
           "confidence": "ast"
+        },
+        {
+          "by": "tests/site-a11y.test.ts",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
         }
       ],
       "target": "package.json",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
+          "by": "tests/site-a11y.test.ts",
+          "call": "existsSync",
+          "confidence": "ast",
+          "fromTests": true
+        },
+        {
+          "by": "tests/site-a11y.test.ts",
+          "call": "readFileSync",
+          "confidence": "ast",
+          "fromTests": true
+        }
+      ],
+      "target": "site",
       "writers": []
     },
     {
@@ -3473,7 +3958,7 @@
       "path": "package.json",
       "role": "root",
       "roleFrom": "the root manifest",
-      "version": "1.2.3"
+      "version": "1.2.6"
     },
     {
       "name": "site",
@@ -3502,8 +3987,8 @@
       "manifest": "package.json",
       "name": "archiver",
       "purl": "pkg:npm/archiver",
-      "range": "^7.0.1",
-      "version": "7.0.1",
+      "range": "^8.0.0",
+      "version": "8.0.0",
       "versionFrom": "package-lock.json"
     },
     {
@@ -3512,8 +3997,8 @@
       "manifest": "package.json",
       "name": "commander",
       "purl": "pkg:npm/commander",
-      "range": "^14.0.3",
-      "version": "14.0.3",
+      "range": "^15.1.0",
+      "version": "15.1.0",
       "versionFrom": "package-lock.json"
     },
     {
@@ -3532,8 +4017,8 @@
       "manifest": "package.json",
       "name": "@types/archiver",
       "purl": "pkg:npm/%40types/archiver",
-      "range": "^7.0.0",
-      "version": "7.0.0",
+      "range": "^8.0.0",
+      "version": "8.0.0",
       "versionFrom": "package-lock.json"
     },
     {
@@ -3542,8 +4027,8 @@
       "manifest": "package.json",
       "name": "@types/node",
       "purl": "pkg:npm/%40types/node",
-      "range": "^25.5.0",
-      "version": "25.5.0",
+      "range": "^26.6.11",
+      "version": "26.6.11",
       "versionFrom": "package-lock.json"
     },
     {
@@ -3562,8 +4047,18 @@
       "manifest": "package.json",
       "name": "@vitest/coverage-v8",
       "purl": "pkg:npm/%40vitest/coverage-v8",
-      "range": "^4.1.2",
-      "version": "4.1.12",
+      "range": "^5.1.2",
+      "version": "5.1.2",
+      "versionFrom": "package-lock.json"
+    },
+    {
+      "field": "devDependencies",
+      "kind": "registry",
+      "manifest": "package.json",
+      "name": "fast-check",
+      "purl": "pkg:npm/fast-check",
+      "range": "^4.11.0",
+      "version": "4.11.0",
       "versionFrom": "package-lock.json"
     },
     {
@@ -3572,8 +4067,8 @@
       "manifest": "package.json",
       "name": "typescript",
       "purl": "pkg:npm/typescript",
-      "range": "^6.0.2",
-      "version": "6.0.2",
+      "range": "^7.0.2",
+      "version": "7.0.2",
       "versionFrom": "package-lock.json"
     },
     {
@@ -3582,8 +4077,8 @@
       "manifest": "package.json",
       "name": "vitest",
       "purl": "pkg:npm/vitest",
-      "range": "^4.1.2",
-      "version": "4.1.12",
+      "range": "^5.1.2",
+      "version": "5.1.2",
       "versionFrom": "package-lock.json"
     },
     {
@@ -3602,8 +4097,8 @@
       "manifest": "site/package.json",
       "name": "@mcptoolshop/site-theme",
       "purl": "pkg:npm/%40mcptoolshop/site-theme",
-      "range": "^2.2.0",
-      "version": "2.2.0",
+      "range": "^2.4.1",
+      "version": "2.4.1",
       "versionFrom": "site/package-lock.json"
     },
     {
@@ -3648,11 +4143,11 @@
       "name": "@mcptoolshop/claude-guardian",
       "purl": "pkg:npm/%40mcptoolshop/claude-guardian",
       "repository": "https://github.com/mcp-tool-shop-org/claude-guardian",
-      "version": "1.2.3"
+      "version": "1.2.6"
     }
   ],
   "submodules": [],
   "symlinks": [],
-  "testFiles": 20,
+  "testFiles": 23,
   "unassigned": []
 }

@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.6] - 2026-12-29
+
+### Security
+- Hardened `guardian_doctor` output paths (`validateBundleOutputPath`) with lexical + `realpath` containment strictly inside the guardian data directory, `.zip` enforcement, symlink/junction segment rejection via `lstat`, and exclusive `open(zipPath, 'wx')` creation to prevent overwrites and TOCTOU symlink escapes (#45)
+
+### Performance
+- Added bounded-concurrency `createFsLimiter` (`DEFAULT_FS_CONCURRENCY = 24`) and single-pass `collectLogSnapshot()` reused across `scanLogs`, `fixLogs`, `checkActivitySignals`, `watch-daemon`, `cli`, `doctor`, and MCP status/nudge/recovery tools (#45)
+- Replaced whole-file memory loads in `tailFile`, `trimFileToLines`, `readJournal`, `readIncidentLog`, and `doctor` bundling with raw-`Buffer` reverse-chunk reads (`64 KB`), streaming pipeline trim + atomic rename, and `archive.file()` streaming (#45)
+
+### Accessibility & Site
+- Upgraded `site/` to `@mcptoolshop/site-theme` `^2.4.1` with clean audit overrides (`0` vulnerabilities) and remediated all 5 WCAG 2.2 AA landing/Starlight insights (`#71717a` interactive borders, `>= 24px` nav/footer targets, `320px` reflow, `Search.astro` label-in-name, keyboard-scrollable code blocks & tables, and scoped dark/light emerald contrast tokens) (#44)
+
 ## [1.2.5] - 2026-12-08
 
 - chore(security): add OpenSSF Scorecard workflow and harden CI/release workflows with least-privilege permissions, `persist-credentials: false`, Node 24 OIDC publishing, and immutable draft-then-publish GitHub Releases (#39, #40)

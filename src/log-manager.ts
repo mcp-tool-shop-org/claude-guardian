@@ -1,17 +1,223 @@
 import { readdir, stat, mkdir, rm, unlink } from 'fs/promises';
-import { join } from 'path';
+import { join, relative, sep } from 'path';
 import { existsSync } from 'fs';
-import type { GuardianConfig, PreflightResult, PreflightAction, ScanEntry } from './types.js';
+import type { GuardianConfig, PreflightResult, PreflightAction } from './types.js';
 import { DEFAULT_CONFIG, THRESHOLDS, getClaudeProjectsPath, getArchivePath } from './defaults.js';
 import {
-  dirSize, fileSize, listFilesRecursive, listFilesWithStats, getDiskFreeGB,
+  DEFAULT_FS_CONCURRENCY, createFsLimiter, dirSize, fileSize, getDiskFreeGB,
   gzipFile, trimFileToLines, bytesToMB, pathExists, writeJournalEntry,
+  type FileWithStats,
 } from './fs-utils.js';
 
-/** Scan Claude's project logs and return a preflight report. */
-export async function scanLogs(config: GuardianConfig = DEFAULT_CONFIG): Promise<PreflightResult> {
-  const claudePath = getClaudeProjectsPath();
-  const diskFreeGB = await getDiskFreeGB(claudePath);
+/** Direct child metadata recorded during a single-pass project directory walk. */
+export interface ProjectChildEntry {
+  name: string;
+  path: string;
+  isFile: boolean;
+  isDirectory: boolean;
+  size: number;
+  mtimeMs: number;
+}
+
+/** Single-pass snapshot of the Claude projects tree. */
+export interface LogSnapshot {
+  claudePath: string;
+  exists: boolean;
+  totalBytes: number;
+  mostRecentMtimeMs: number;
+  files: FileWithStats[];
+  /** Aggregate byte size for each top-level project directory. */
+  projectDirs: Map<string, number>;
+  /** Aggregate byte size for direct subdirectories inside project directories. */
+  dirSizes: Map<string, number>;
+  /** Direct children recorded for each top-level project directory. */
+  projectChildren: Map<string, ProjectChildEntry[]>;
+}
+
+/** UUID pattern matching session IDs (directories and files). */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Session transcript filename pattern: <uuid>.jsonl or <uuid>.jsonl.gz */
+const SESSION_FILE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jsonl(\.gz)?$/i;
+
+/** Entries to never delete inside a project directory. */
+const PROTECTED_NAMES = new Set(['memory', 'sessions-index.json']);
+
+/**
+ * Collect a single-pass snapshot of Claude's project logs using bounded concurrency.
+ * Every directory is read once and every file is stat'd once so callers (status,
+ * preflight scan, doctor, watch daemon) can share totals, mtimes, project sizes,
+ * and file lists without repeating full recursive walks.
+ */
+export async function collectLogSnapshot(
+  claudePath: string = getClaudeProjectsPath(),
+  concurrency: number = DEFAULT_FS_CONCURRENCY,
+): Promise<LogSnapshot> {
+  const snapshot: LogSnapshot = {
+    claudePath,
+    exists: false,
+    totalBytes: 0,
+    mostRecentMtimeMs: 0,
+    files: [],
+    projectDirs: new Map(),
+    dirSizes: new Map(),
+    projectChildren: new Map(),
+  };
+
+  if (!await pathExists(claudePath)) {
+    return snapshot;
+  }
+
+  snapshot.exists = true;
+  const limit = createFsLimiter(concurrency);
+
+  const recordFile = (
+    fullPath: string,
+    size: number,
+    mtimeMs: number,
+    projectDir?: string,
+    sessionDir?: string,
+  ) => {
+    snapshot.files.push({ path: fullPath, size, mtimeMs });
+    snapshot.totalBytes += size;
+    if (mtimeMs > snapshot.mostRecentMtimeMs) {
+      snapshot.mostRecentMtimeMs = mtimeMs;
+    }
+    if (projectDir) {
+      snapshot.projectDirs.set(projectDir, (snapshot.projectDirs.get(projectDir) ?? 0) + size);
+    }
+    if (sessionDir) {
+      snapshot.dirSizes.set(sessionDir, (snapshot.dirSizes.get(sessionDir) ?? 0) + size);
+    }
+  };
+
+  async function walkNested(currentDir: string, projectDir: string, sessionDir: string): Promise<void> {
+    let entries;
+    try {
+      entries = await limit(() => readdir(currentDir, { withFileTypes: true }));
+    } catch {
+      return;
+    }
+
+    const tasks: Promise<void>[] = [];
+    for (const entry of entries) {
+      const fullPath = join(currentDir, entry.name);
+      if (entry.isDirectory()) {
+        tasks.push(walkNested(fullPath, projectDir, sessionDir));
+      } else {
+        tasks.push(
+          limit(() => stat(fullPath))
+            .then(s => {
+              recordFile(fullPath, s.size, s.mtimeMs, projectDir, sessionDir);
+            })
+            .catch(() => {
+              // file disappeared between readdir and stat
+            }),
+        );
+      }
+    }
+    await Promise.all(tasks);
+  }
+
+  async function walkProject(projectDir: string): Promise<void> {
+    snapshot.projectDirs.set(projectDir, 0);
+    const children: ProjectChildEntry[] = [];
+    snapshot.projectChildren.set(projectDir, children);
+
+    let entries;
+    try {
+      entries = await limit(() => readdir(projectDir, { withFileTypes: true }));
+    } catch {
+      return;
+    }
+
+    const tasks: Promise<void>[] = [];
+    for (const entry of entries) {
+      const fullPath = join(projectDir, entry.name);
+      if (entry.isDirectory()) {
+        snapshot.dirSizes.set(fullPath, 0);
+        if (!PROTECTED_NAMES.has(entry.name) && UUID_RE.test(entry.name)) {
+          tasks.push(
+            limit(() => stat(fullPath))
+              .then(s => {
+                children.push({
+                  name: entry.name,
+                  path: fullPath,
+                  isFile: false,
+                  isDirectory: true,
+                  size: 0,
+                  mtimeMs: s.mtimeMs,
+                });
+              })
+              .catch(() => {
+                // dir disappeared
+              }),
+          );
+        }
+        tasks.push(walkNested(fullPath, projectDir, fullPath));
+      } else {
+        const isFile = entry.isFile();
+        tasks.push(
+          limit(() => stat(fullPath))
+            .then(s => {
+              recordFile(fullPath, s.size, s.mtimeMs, projectDir);
+              children.push({
+                name: entry.name,
+                path: fullPath,
+                isFile,
+                isDirectory: false,
+                size: s.size,
+                mtimeMs: s.mtimeMs,
+              });
+            })
+            .catch(() => {
+              // file disappeared between readdir and stat
+            }),
+        );
+      }
+    }
+    await Promise.all(tasks);
+  }
+
+  let topEntries;
+  try {
+    topEntries = await limit(() => readdir(claudePath, { withFileTypes: true }));
+  } catch {
+    return snapshot;
+  }
+
+  const tasks: Promise<void>[] = [];
+  for (const entry of topEntries) {
+    const fullPath = join(claudePath, entry.name);
+    if (entry.isDirectory()) {
+      tasks.push(walkProject(fullPath));
+    } else {
+      tasks.push(
+        limit(() => stat(fullPath))
+          .then(s => {
+            recordFile(fullPath, s.size, s.mtimeMs);
+          })
+          .catch(() => {
+            // file disappeared
+          }),
+      );
+    }
+  }
+  await Promise.all(tasks);
+
+  return snapshot;
+}
+
+/** Scan Claude's project logs and return a preflight report (single-pass). */
+export async function scanLogs(
+  config: GuardianConfig = DEFAULT_CONFIG,
+  preScanned?: LogSnapshot,
+  preFetchedDiskFreeGB?: number,
+): Promise<PreflightResult> {
+  const claudePath = preScanned?.claudePath ?? getClaudeProjectsPath();
+  const diskFreeGB = preFetchedDiskFreeGB !== undefined
+    ? preFetchedDiskFreeGB
+    : await getDiskFreeGB(claudePath);
   const diskFreeWarning = diskFreeGB >= 0 && diskFreeGB < THRESHOLDS.diskFreeWarningGB;
 
   const result: PreflightResult = {
@@ -23,31 +229,22 @@ export async function scanLogs(config: GuardianConfig = DEFAULT_CONFIG): Promise
     actions: [],
   };
 
-  if (!await pathExists(claudePath)) {
+  const snapshot = preScanned ?? await collectLogSnapshot(claudePath);
+  if (!snapshot.exists) {
     return result;
   }
 
-  result.claudeProjectsPath = claudePath;
-  const totalSize = await dirSize(claudePath);
-  result.claudeProjectsSizeMB = bytesToMB(totalSize);
+  result.claudeProjectsPath = snapshot.claudePath;
+  result.claudeProjectsSizeMB = bytesToMB(snapshot.totalBytes);
 
-  // Scan top-level project directories
-  try {
-    const topEntries = await readdir(claudePath, { withFileTypes: true });
-    for (const entry of topEntries) {
-      const fullPath = join(claudePath, entry.name);
-      if (entry.isDirectory()) {
-        const size = await dirSize(fullPath);
-        result.entries.push({
-          path: fullPath,
-          sizeBytes: size,
-          sizeMB: bytesToMB(size),
-          isFile: false,
-        });
-      }
-    }
-  } catch {
-    // unreadable
+  // Top-level project directories from the single-pass snapshot
+  for (const [fullPath, size] of snapshot.projectDirs) {
+    result.entries.push({
+      path: fullPath,
+      sizeBytes: size,
+      sizeMB: bytesToMB(size),
+      isFile: false,
+    });
   }
 
   // Sort by size descending
@@ -64,48 +261,39 @@ export async function scanLogs(config: GuardianConfig = DEFAULT_CONFIG): Promise
     }
   }
 
-  // Count stale sessions per project directory
+  // Count stale sessions per project directory from snapshot data
   const cutoff = Date.now() - THRESHOLDS.staleSessionDays * 24 * 60 * 60 * 1000;
   for (const entry of result.entries) {
     if (entry.isFile) continue;
-    try {
-      const subEntries = await readdir(entry.path, { withFileTypes: true });
-      let staleCount = 0;
-      let staleBytes = 0;
-      for (const sub of subEntries) {
-        if (PROTECTED_NAMES.has(sub.name)) continue;
-        const subPath = join(entry.path, sub.name);
-        // Match UUID session files and dirs
-        const isSessionFile = sub.isFile() && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jsonl(\.gz)?$/i.test(sub.name);
-        const isSessionDir = sub.isDirectory() && UUID_RE.test(sub.name);
-        if (!isSessionFile && !isSessionDir) continue;
-        try {
-          const subStat = await stat(subPath);
-          if (subStat.mtimeMs < cutoff) {
-            staleCount++;
-            staleBytes += sub.isFile() ? subStat.size : await dirSize(subPath);
-          }
-        } catch { /* skip */ }
+    const subEntries = snapshot.projectChildren.get(entry.path) ?? [];
+    let staleCount = 0;
+    let staleBytes = 0;
+    for (const sub of subEntries) {
+      if (PROTECTED_NAMES.has(sub.name)) continue;
+      const isSessionFile = sub.isFile && SESSION_FILE_RE.test(sub.name);
+      const isSessionDir = sub.isDirectory && UUID_RE.test(sub.name);
+      if (!isSessionFile && !isSessionDir) continue;
+      if (sub.mtimeMs < cutoff) {
+        staleCount++;
+        staleBytes += sub.isFile ? sub.size : (snapshot.dirSizes.get(sub.path) ?? 0);
       }
-      if (staleCount > 0) {
-        result.actions.push({
-          type: 'warning',
-          target: entry.path,
-          detail: `${staleCount} stale session(s) (${bytesToMB(staleBytes)}MB) older than ${THRESHOLDS.staleSessionDays}d. Run with --fix to clean.`,
-        });
-      }
-    } catch { /* skip */ }
-  }
-
-  // Scan for individual oversized files
-  const allFiles = await listFilesRecursive(claudePath);
-  for (const filePath of allFiles) {
-    const size = await fileSize(filePath);
-    const sizeMB = bytesToMB(size);
-    if (sizeMB > THRESHOLDS.maxFileMB && !filePath.endsWith('.gz')) {
+    }
+    if (staleCount > 0) {
       result.actions.push({
         type: 'warning',
-        target: filePath,
+        target: entry.path,
+        detail: `${staleCount} stale session(s) (${bytesToMB(staleBytes)}MB) older than ${THRESHOLDS.staleSessionDays}d. Run with --fix to clean.`,
+      });
+    }
+  }
+
+  // Flag individual oversized files from the single-pass snapshot
+  for (const file of snapshot.files) {
+    const sizeMB = bytesToMB(file.size);
+    if (sizeMB > THRESHOLDS.maxFileMB && !file.path.endsWith('.gz')) {
+      result.actions.push({
+        type: 'warning',
+        target: file.path,
         detail: `File is ${sizeMB}MB (limit: ${THRESHOLDS.maxFileMB}MB)`,
       });
     }
@@ -130,18 +318,26 @@ export async function fixLogs(
   const claudePath = getClaudeProjectsPath();
   const actions: PreflightAction[] = [];
 
-  if (!await pathExists(claudePath)) {
-    return actions;
-  }
-
   const diskFreeGB = await getDiskFreeGB(claudePath);
   const effectiveAggressive = aggressive || (diskFreeGB >= 0 && diskFreeGB < THRESHOLDS.diskFreeWarningGB);
 
-  // Single traversal: collect all files with stats (avoids redundant stat calls)
-  const allFiles = await listFilesWithStats(claudePath);
-  const now = Date.now();
+  // Single traversal: collect all files, stats, and per-project sizes
+  const snapshot = await collectLogSnapshot(claudePath);
+  if (!snapshot.exists) {
+    return actions;
+  }
 
-  for (const file of allFiles) {
+  const now = Date.now();
+  const deltaByProject = new Map<string, number>();
+
+  const getProjectDirForFile = (filePath: string): string | undefined => {
+    const rel = relative(claudePath, filePath);
+    const sepIdx = rel.indexOf(sep);
+    if (sepIdx <= 0) return undefined;
+    return join(claudePath, rel.slice(0, sepIdx));
+  };
+
+  for (const file of snapshot.files) {
     // Skip already compressed files
     if (file.path.endsWith('.gz')) continue;
 
@@ -165,6 +361,8 @@ export async function fixLogs(
           sizeAfter: newSize,
         };
         actions.push(action);
+        const proj = getProjectDirForFile(file.path);
+        if (proj) deltaByProject.set(proj, (deltaByProject.get(proj) ?? 0) + (size - newSize));
         await writeJournalEntry({
           timestamp: new Date().toISOString(),
           action: 'rotated',
@@ -194,6 +392,8 @@ export async function fixLogs(
             sizeAfter: newSize,
           };
           actions.push(action);
+          const proj = getProjectDirForFile(file.path);
+          if (proj) deltaByProject.set(proj, (deltaByProject.get(proj) ?? 0) + (size - newSize));
           await writeJournalEntry({
             timestamp: new Date().toISOString(),
             action: 'trimmed',
@@ -210,44 +410,37 @@ export async function fixLogs(
   }
 
   // Clean stale session transcripts from each project directory
-  try {
-    const topEntries = await readdir(claudePath, { withFileTypes: true });
-    for (const entry of topEntries) {
-      if (!entry.isDirectory()) continue;
-      const fullPath = join(claudePath, entry.name);
-      const sessionActions = await cleanStaleSessions(fullPath, effectiveAggressive);
-      actions.push(...sessionActions);
-    }
-  } catch {
-    // unreadable
-  }
-
-  // Check total project dir sizes after per-file fixes
-  try {
-    const topEntries = await readdir(claudePath, { withFileTypes: true });
-    for (const entry of topEntries) {
-      if (!entry.isDirectory()) continue;
-      const fullPath = join(claudePath, entry.name);
-      const size = await dirSize(fullPath);
-      const sizeMB = bytesToMB(size);
-
-      if (sizeMB > config.maxProjectLogDirMB) {
-        // Archive the whole directory
-        const archiveDir = getArchivePath();
-        if (!existsSync(archiveDir)) {
-          await mkdir(archiveDir, { recursive: true });
-        }
-
-        const action: PreflightAction = {
-          type: 'warning',
-          target: fullPath,
-          detail: `Directory still ${sizeMB}MB after trimming (limit: ${config.maxProjectLogDirMB}MB). Manual review recommended.`,
-        };
-        actions.push(action);
+  for (const projectDir of snapshot.projectDirs.keys()) {
+    const sessionActions = await cleanStaleSessions(projectDir, effectiveAggressive);
+    for (const sa of sessionActions) {
+      actions.push(sa);
+      if (sa.sizeBefore !== undefined && sa.sizeAfter !== undefined) {
+        deltaByProject.set(
+          projectDir,
+          (deltaByProject.get(projectDir) ?? 0) + (sa.sizeBefore - sa.sizeAfter),
+        );
       }
     }
-  } catch {
-    // unreadable
+  }
+
+  // Check total project dir sizes after per-file fixes using tracked deltas (no extra walk)
+  for (const [projectDir, initialSize] of snapshot.projectDirs) {
+    const size = Math.max(0, initialSize - (deltaByProject.get(projectDir) ?? 0));
+    const sizeMB = bytesToMB(size);
+
+    if (sizeMB > config.maxProjectLogDirMB) {
+      const archiveDir = getArchivePath();
+      if (!existsSync(archiveDir)) {
+        await mkdir(archiveDir, { recursive: true });
+      }
+
+      const action: PreflightAction = {
+        type: 'warning',
+        target: projectDir,
+        detail: `Directory still ${sizeMB}MB after trimming (limit: ${config.maxProjectLogDirMB}MB). Manual review recommended.`,
+      };
+      actions.push(action);
+    }
   }
 
   return actions;
@@ -337,12 +530,6 @@ export function healthBanner(result: PreflightResult): string {
   if (result.diskFreeWarning) parts.push('LOW-DISK');
   return `[guardian] ${parts.join(' | ')}`;
 }
-
-/** UUID pattern matching session IDs (directories and files). */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Entries to never delete inside a project directory. */
-const PROTECTED_NAMES = new Set(['memory', 'sessions-index.json']);
 
 /**
  * Clean stale session transcripts from a single project directory.

@@ -1,19 +1,19 @@
-import { mkdir, writeFile, readFile } from 'fs/promises';
-import { join, basename, resolve, normalize, relative, sep, isAbsolute } from 'path';
-import { existsSync, createWriteStream } from 'fs';
+import { mkdir, lstat, realpath, open, unlink } from 'fs/promises';
+import { join, basename, dirname, resolve, normalize, relative, sep, isAbsolute, extname } from 'path';
+import { existsSync } from 'fs';
 import { ZipArchive } from 'archiver';
 import { homedir, platform, release, totalmem, freemem, cpus } from 'os';
 import type { PreflightResult } from './types.js';
-import { getClaudeProjectsPath, getGuardianDataPath, THRESHOLDS } from './defaults.js';
+import { DEFAULT_CONFIG, getClaudeProjectsPath, getGuardianDataPath, getJournalPath, THRESHOLDS } from './defaults.js';
 import {
-  dirSize, listFilesRecursive, getDiskFreeGB, bytesToMB,
-  tailFile, readJournal, pathExists,
+  getDiskFreeGB, bytesToMB, tailFile, readJournal, countJsonlEntries, pathExists,
+  type FileWithStats,
 } from './fs-utils.js';
-import { scanLogs } from './log-manager.js';
+import { collectLogSnapshot, scanLogs, type LogSnapshot } from './log-manager.js';
 import { findClaudeProcesses, checkActivitySignals, type ClaudeProcess } from './process-monitor.js';
 import { getHandleCounts, type HandleCountResult } from './handle-count.js';
 import { readState } from './state.js';
-import { readIncidentLog, type Incident } from './incident.js';
+import { readIncidentLog } from './incident.js';
 
 export interface DoctorBundle {
   /** Path to the generated zip file. */
@@ -90,54 +90,172 @@ export function collectSystemInfo(diskFreeGB: number): SystemInfo {
   };
 }
 
-/** Validate that a path is within the user's home directory. */
-export function validateOutputPath(outputPath: string): string {
-  const home = resolve(homedir());
-  if (typeof outputPath !== 'string' || outputPath.trim().length === 0) {
-    throw new Error(`outputPath must be within the user home directory (${home})`);
+export interface GenerateBundleOptions {
+  /** Restrict custom outputPath strictly to this directory (defaults to user home directory). */
+  allowedRoot?: string;
+  /** Human-readable label for the allowed root used in error messages. */
+  rootLabel?: string;
+  /** Require custom outputPath to end with .zip (defaults to true). */
+  requireZip?: boolean;
+  /** Reuse a pre-collected LogSnapshot to avoid rescanning the Claude projects tree. */
+  snapshot?: LogSnapshot;
+}
+
+function isInsideRoot(target: string, root: string): boolean {
+  const rel = relative(root, target);
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+function isSameOrInsideRoot(target: string, root: string): boolean {
+  const rel = relative(root, target);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+/** Resolve the real path of a directory or its nearest existing ancestor. */
+async function realpathWithMissingTail(targetPath: string): Promise<{ realPath: string; existingAncestor: string }> {
+  const tail: string[] = [];
+  let current = resolve(targetPath);
+
+  while (true) {
+    try {
+      const real = await realpath(current);
+      return {
+        realPath: tail.length > 0 ? join(real, ...tail.reverse()) : real,
+        existingAncestor: real,
+      };
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+        throw err;
+      }
+      const parent = dirname(current);
+      if (parent === current) {
+        return { realPath: resolve(targetPath), existingAncestor: current };
+      }
+      tail.push(basename(current));
+      current = parent;
+    }
+  }
+}
+
+/** Validate that a path is lexically within the allowed root (defaults to user home directory). */
+export function validateOutputPath(
+  outputPath: string,
+  allowedRoot: string = resolve(homedir()),
+  rootLabel: string = 'the user home directory',
+): string {
+  const root = resolve(allowedRoot);
+  if (typeof outputPath !== 'string' || outputPath.trim().length === 0 || outputPath.includes('\0')) {
+    throw new Error(`outputPath must be within ${rootLabel} (${root})`);
   }
   const resolved = resolve(normalize(outputPath));
-  const rel = relative(home, resolved);
-  if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-    throw new Error(`outputPath must be within the user home directory (${home})`);
+  if (!isInsideRoot(resolved, root)) {
+    throw new Error(`outputPath must be within ${rootLabel} (${root})`);
   }
   return resolved;
 }
 
+/**
+ * Validate a bundle output path against lexical containment, symlink escapes,
+ * extension policy, and existing-file overwrite protection.
+ */
+export async function validateBundleOutputPath(
+  outputPath: string,
+  options: Pick<GenerateBundleOptions, 'allowedRoot' | 'rootLabel' | 'requireZip'> = {},
+): Promise<string> {
+  const allowedRoot = resolve(options.allowedRoot ?? homedir());
+  const rootLabel = options.rootLabel ?? (options.allowedRoot ? 'the guardian data directory' : 'the user home directory');
+  const requireZip = options.requireZip ?? true;
+
+  const resolved = validateOutputPath(outputPath, allowedRoot, rootLabel);
+
+  if (requireZip && extname(resolved).toLowerCase() !== '.zip') {
+    throw new Error('outputPath must end with .zip');
+  }
+
+  // Reject symlink target and any existing file/dir at the exact target path.
+  try {
+    const targetStat = await lstat(resolved);
+    if (targetStat.isSymbolicLink()) {
+      throw new Error(`outputPath must not be a symbolic link: ${resolved}`);
+    }
+    throw new Error(`outputPath already exists and will not be overwritten: ${resolved}`);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT') {
+      throw err;
+    }
+  }
+
+  // Check every path segment strictly beneath allowedRoot for symlinks/junctions
+  // (including dangling symlinks that lstat catches even when realpath fails).
+  const relFromRoot = relative(allowedRoot, resolved);
+  const segments = relFromRoot.split(sep).filter(Boolean);
+  let cursor = allowedRoot;
+  for (const segment of segments) {
+    cursor = join(cursor, segment);
+    try {
+      const segStat = await lstat(cursor);
+      if (segStat.isSymbolicLink()) {
+        throw new Error(`outputPath must not traverse symbolic links: ${cursor}`);
+      }
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') {
+        break; // remaining segments do not exist yet
+      }
+      throw err;
+    }
+  }
+
+  // Belt-and-suspenders realpath containment check on the resolved target path.
+  const { realPath: realRoot } = await realpathWithMissingTail(allowedRoot);
+  const { realPath: realParent } = await realpathWithMissingTail(dirname(resolved));
+  if (!isSameOrInsideRoot(realParent, realRoot)) {
+    throw new Error(`outputPath must resolve within ${rootLabel} (${realRoot})`);
+  }
+  const realTarget = join(realParent, basename(resolved));
+  if (!isInsideRoot(realTarget, realRoot)) {
+    throw new Error(`outputPath must resolve within ${rootLabel} (${realRoot})`);
+  }
+
+  return resolved;
+}
+
 /** Generate a full diagnostics bundle. */
-export async function generateBundle(outputPath?: string): Promise<DoctorBundle> {
+export async function generateBundle(
+  outputPath?: string,
+  options: GenerateBundleOptions = {},
+): Promise<DoctorBundle> {
   const dataDir = getGuardianDataPath();
   if (!existsSync(dataDir)) {
     await mkdir(dataDir, { recursive: true });
   }
 
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const zipPath = outputPath ? validateOutputPath(outputPath) : join(dataDir, `bundle-${timestamp}.zip`);
+  const zipPath = outputPath !== undefined
+    ? await validateBundleOutputPath(outputPath, options)
+    : join(dataDir, `bundle-${timestamp}.zip`);
 
-  // Collect preflight scan
-  const claudeProjects = await scanLogs();
-
-  // Collect system info
+  // Collect system info and single-pass log snapshot
+  const claudePath = getClaudeProjectsPath();
   const diskFreeGB = await getDiskFreeGB(homedir());
+  const snapshot = options.snapshot ?? await collectLogSnapshot(claudePath);
+
+  // Reuse the single snapshot across preflight scan, biggest files, activity signals, and zip tails
+  const claudeProjects = await scanLogs(DEFAULT_CONFIG, snapshot, diskFreeGB);
   const systemInfo = collectSystemInfo(diskFreeGB);
 
-  // Find biggest files
-  const claudePath = getClaudeProjectsPath();
-  const biggestFiles: Array<{ path: string; sizeMB: number }> = [];
-  if (await pathExists(claudePath)) {
-    const allFiles = await listFilesRecursive(claudePath);
-    const fileSizes: Array<{ path: string; sizeMB: number }> = [];
-    for (const f of allFiles) {
-      const { stat } = await import('fs/promises');
-      const s = await stat(f);
-      fileSizes.push({ path: f, sizeMB: bytesToMB(s.size) });
-    }
-    fileSizes.sort((a, b) => b.sizeMB - a.sizeMB);
-    biggestFiles.push(...fileSizes.slice(0, 20));
-  }
+  const sortedFiles = [...snapshot.files].sort((a, b) => b.size - a.size);
+  const biggestFiles: Array<{ path: string; sizeMB: number }> = sortedFiles
+    .slice(0, 20)
+    .map(f => ({ path: f.path, sizeMB: bytesToMB(f.size) }));
 
-  // Read journal
-  const journal = await readJournal();
+  // Read only the trailing journal entries needed for summary/timeline, and stream-count if larger
+  const journal = await readJournal(100);
+  const journalEntries = journal.length < 100
+    ? journal.length
+    : await countJsonlEntries(getJournalPath());
   const recentJournal = journal.slice(-50).map(e => ({
     timestamp: e.timestamp,
     action: e.action,
@@ -150,8 +268,8 @@ export async function generateBundle(outputPath?: string): Promise<DoctorBundle>
     ? await getHandleCounts(processes.map(p => p.pid))
     : [];
 
-  // Build process snapshot
-  const activity = await checkActivitySignals(processes);
+  // Build process snapshot reusing the single-pass log snapshot
+  const activity = await checkActivitySignals(processes, null, snapshot);
   const processSnapshot = buildProcessSnapshot(processes, handleCounts, activity);
 
   // Build timeline from journal + incidents
@@ -162,15 +280,15 @@ export async function generateBundle(outputPath?: string): Promise<DoctorBundle>
     system: systemInfo,
     claudeProjects,
     biggestFiles,
-    journalEntries: journal.length,
+    journalEntries,
     recentJournal,
     handleCounts,
     processSnapshot,
     timeline,
   };
 
-  // Build the zip
-  await createZipBundle(zipPath, summary, claudePath);
+  // Build the zip (exclusive creation 'wx' prevents symlink/overwrite TOCTOU races)
+  await createZipBundle(zipPath, summary, claudePath, sortedFiles);
 
   return { zipPath, summary };
 }
@@ -180,83 +298,109 @@ async function createZipBundle(
   zipPath: string,
   summary: DoctorSummary,
   claudePath: string,
+  sortedFiles: FileWithStats[],
 ): Promise<void> {
   // Ensure parent dir exists
-  const parentDir = join(zipPath, '..');
+  const parentDir = dirname(zipPath);
   if (!existsSync(parentDir)) {
     await mkdir(parentDir, { recursive: true });
   }
 
-  return new Promise<void>((resolve, reject) => {
-    const output = createWriteStream(zipPath);
-    // archiver v8 dropped the callable `archiver('zip', ...)` factory and is
-    // ESM-only; the zip format is now its own class.
-    const archive = new ZipArchive({ zlib: { level: 9 } });
+  // Open exclusively ('wx' => O_WRONLY | O_CREAT | O_EXCL): atomically refuses
+  // existing files and symlinks at the target path, closing any TOCTOU window.
+  let fh;
+  try {
+    fh = await open(zipPath, 'wx');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error(`outputPath already exists and will not be overwritten: ${zipPath}`);
+    }
+    throw err;
+  }
 
-    output.on('close', resolve);
-    archive.on('error', reject);
-    archive.pipe(output);
+  try {
+    await new Promise<void>((resolvePromise, rejectPromise) => {
+      const output = fh.createWriteStream({ autoClose: true });
+      // archiver v8 dropped the callable `archiver('zip', ...)` factory and is
+      // ESM-only; the zip format is now its own class.
+      const archive = new ZipArchive({ zlib: { level: 9 } });
 
-    // Add summary.json
-    archive.append(JSON.stringify(summary, null, 2), { name: 'summary.json' });
+      let settled = false;
+      const fail = (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        archive.destroy();
+        output.destroy();
+        rejectPromise(err);
+      };
 
-    // Add log tails (async — we queue them as promises)
-    const addTails = async () => {
-      if (await pathExists(claudePath)) {
-        const allFiles = await listFilesRecursive(claudePath);
-        // Only tail the biggest files (top 20 by path, to avoid huge bundles)
-        const textFiles = allFiles.filter(f =>
-          f.endsWith('.log') || f.endsWith('.jsonl') || f.endsWith('.json') || f.endsWith('.txt')
+      output.on('close', () => {
+        if (settled) return;
+        settled = true;
+        resolvePromise();
+      });
+      output.on('error', fail);
+      archive.on('error', fail);
+      archive.pipe(output);
+
+      // Add summary.json
+      archive.append(JSON.stringify(summary, null, 2), { name: 'summary.json' });
+
+      // Add log tails (async — we queue them as promises)
+      const addTails = async () => {
+        // Tail the biggest text files from the already-collected snapshot (no extra walk)
+        const textFiles = sortedFiles.filter(f =>
+          f.path.endsWith('.log') || f.path.endsWith('.jsonl') || f.path.endsWith('.json') || f.path.endsWith('.txt')
         ).slice(0, 20);
 
         for (const f of textFiles) {
-          const tail = await tailFile(f, THRESHOLDS.doctorTailLines);
+          const tail = await tailFile(f.path, THRESHOLDS.doctorTailLines);
           if (tail.length > 0) {
-            // Use relative path from claude projects dir
-            const relPath = f.replace(claudePath, '').replace(/^[/\\]/, '');
+            const relPath = f.path.replace(claudePath, '').replace(/^[/\\]/, '');
             archive.append(tail, { name: `log-tails/${relPath}` });
           }
         }
-      }
 
-      // Add journal if it exists
-      const journalPath = join(getGuardianDataPath(), 'journal.jsonl');
-      if (await pathExists(journalPath)) {
-        const journalContent = await readFile(journalPath, 'utf-8');
-        archive.append(journalContent, { name: 'journal.jsonl' });
-      }
+        // Stream journal, state, and incidents directly from disk
+        const journalPath = getJournalPath();
+        if (await pathExists(journalPath)) {
+          archive.file(journalPath, { name: 'journal.jsonl' });
+        }
 
-      // Add process snapshot
-      archive.append(JSON.stringify(summary.processSnapshot, null, 2), { name: 'process.json' });
+        // Add process snapshot
+        archive.append(JSON.stringify(summary.processSnapshot, null, 2), { name: 'process.json' });
 
-      // Add timeline
-      archive.append(JSON.stringify(summary.timeline, null, 2), { name: 'timeline.json' });
+        // Add timeline
+        archive.append(JSON.stringify(summary.timeline, null, 2), { name: 'timeline.json' });
 
-      // Add filtered events (journal entries relevant to recent incidents)
-      const events = buildEventLines(summary.recentJournal);
-      if (events.length > 0) {
-        archive.append(events, { name: 'events.jsonl' });
-      }
+        // Add filtered events (journal entries relevant to recent incidents)
+        const events = buildEventLines(summary.recentJournal);
+        if (events.length > 0) {
+          archive.append(events, { name: 'events.jsonl' });
+        }
 
-      // Add current state if available
-      const statePath = join(getGuardianDataPath(), 'state.json');
-      if (await pathExists(statePath)) {
-        const stateContent = await readFile(statePath, 'utf-8');
-        archive.append(stateContent, { name: 'state.json' });
-      }
+        // Add current state if available
+        const statePath = join(getGuardianDataPath(), 'state.json');
+        if (await pathExists(statePath)) {
+          archive.file(statePath, { name: 'state.json' });
+        }
 
-      // Add incidents log if available
-      const incidentsPath = join(getGuardianDataPath(), 'incidents.jsonl');
-      if (await pathExists(incidentsPath)) {
-        const incidentsContent = await readFile(incidentsPath, 'utf-8');
-        archive.append(incidentsContent, { name: 'incidents.jsonl' });
-      }
+        // Add incidents log if available
+        const incidentsPath = join(getGuardianDataPath(), 'incidents.jsonl');
+        if (await pathExists(incidentsPath)) {
+          archive.file(incidentsPath, { name: 'incidents.jsonl' });
+        }
 
-      archive.finalize();
-    };
+        await archive.finalize();
+      };
 
-    addTails().catch(reject);
-  });
+      addTails().catch(fail);
+    });
+  } catch (err) {
+    // Clean up partial file created by open(..., 'wx') on failure
+    await unlink(zipPath).catch(() => {});
+    throw err;
+  }
 }
 
 /** Build a process snapshot from current processes and handle counts. */

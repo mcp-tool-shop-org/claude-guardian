@@ -1,10 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { scanLogs, fixLogs, formatPreflightReport, formatFixReport, healthBanner } from './log-manager.js';
+import { collectLogSnapshot, scanLogs, fixLogs, formatPreflightReport, formatFixReport, healthBanner } from './log-manager.js';
 import { generateBundle, formatDoctorReport } from './doctor.js';
-import { getDiskFreeGB, dirSize, bytesToMB, pathExists } from './fs-utils.js';
-import { getClaudeProjectsPath, DEFAULT_CONFIG, THRESHOLDS } from './defaults.js';
+import { getDiskFreeGB, bytesToMB } from './fs-utils.js';
+import { getClaudeProjectsPath, getGuardianDataPath, DEFAULT_CONFIG } from './defaults.js';
 import { findClaudeProcesses, checkActivitySignals, assessHangRisk, recommendActions } from './process-monitor.js';
 import { readState, isStateFresh, computeAttention, type GuardianState } from './state.js';
 import { readBudget, writeBudget, emptyBudget, withBudgetLock } from './budget-store.js';
@@ -65,16 +65,14 @@ export function createMcpServer(): McpServer {
         return mcpResult(formatStatus(state));
       }
 
-      // No daemon — do a live scan with default composite values
+      // No daemon — do a single-pass live scan with default composite values
       const claudePath = getClaudeProjectsPath();
       const diskFreeGB = await getDiskFreeGB(homedir());
-      let claudeLogSizeMB = 0;
-      if (await pathExists(claudePath)) {
-        claudeLogSizeMB = bytesToMB(await dirSize(claudePath));
-      }
+      const snapshot = await collectLogSnapshot(claudePath);
+      const claudeLogSizeMB = bytesToMB(snapshot.totalBytes);
 
       const { processes } = await findClaudeProcesses();
-      const activity = await checkActivitySignals(processes);
+      const activity = await checkActivitySignals(processes, null, snapshot);
 
       // Without the daemon we can't track process age or composite quiet duration,
       // so we use safe defaults (grace=0, quiet=0) — risk will be ok.
@@ -86,7 +84,7 @@ export function createMcpServer(): McpServer {
       );
       const actions = recommendActions(hangRisk);
 
-      const scan = await scanLogs();
+      const scan = await scanLogs(DEFAULT_CONFIG, snapshot, diskFreeGB);
 
       const liveState: GuardianState = {
         updatedAt: new Date().toISOString(),
@@ -159,11 +157,11 @@ export function createMcpServer(): McpServer {
       'Use this when something has gone wrong and you need evidence.',
     inputSchema: {
       outputPath: z.string().optional().describe(
-        'Custom output path for the zip bundle. Defaults to ~/.claude-guardian/bundle-<timestamp>.zip'
+        'Custom output path for the zip bundle (must be a new .zip file inside ~/.claude-guardian). Defaults to ~/.claude-guardian/bundle-<timestamp>.zip'
       ),
     },
     annotations: {
-      // Writes a new diagnostics zip via generateBundle (mkdir + createWriteStream) and shells
+      // Writes a new diagnostics zip via generateBundle (mkdir + open 'wx') and shells
       // out (getDiskFreeGB, findClaudeProcesses, getHandleCounts). Additive — it creates a new
       // bundle rather than mutating existing data — but each call emits another file, so it is
       // not idempotent. Local-only.
@@ -174,7 +172,11 @@ export function createMcpServer(): McpServer {
     },
   }, async ({ outputPath }) => {
     try {
-      const bundle = await generateBundle(outputPath);
+      const bundle = await generateBundle(outputPath, {
+        allowedRoot: getGuardianDataPath(),
+        rootLabel: 'the guardian data directory',
+        requireZip: true,
+      });
       const report = formatDoctorReport(bundle.summary);
       return mcpResult(`Bundle saved: ${bundle.zipPath}\n\n${report}`);
     } catch (err) {
@@ -207,15 +209,13 @@ export function createMcpServer(): McpServer {
       if (state && isStateFresh(state)) {
         effectiveState = state;
       } else {
-        // Build live state
+        // Build live state with a single-pass log snapshot
         const claudePath = getClaudeProjectsPath();
         const diskFreeGB = await getDiskFreeGB(homedir());
-        let claudeLogSizeMB = 0;
-        if (await pathExists(claudePath)) {
-          claudeLogSizeMB = bytesToMB(await dirSize(claudePath));
-        }
+        const snapshot = await collectLogSnapshot(claudePath);
+        const claudeLogSizeMB = bytesToMB(snapshot.totalBytes);
         const { processes } = await findClaudeProcesses();
-        const activity = await checkActivitySignals(processes);
+        const activity = await checkActivitySignals(processes, null, snapshot);
         const hangRisk = assessHangRisk(
           processes, activity, diskFreeGB,
           DEFAULT_CONFIG.hangNoActivitySeconds, 0, 0,
@@ -429,12 +429,10 @@ export function createMcpServer(): McpServer {
       } else {
         const claudePath = getClaudeProjectsPath();
         const diskFreeGB = await getDiskFreeGB(homedir());
-        let claudeLogSizeMB = 0;
-        if (await pathExists(claudePath)) {
-          claudeLogSizeMB = bytesToMB(await dirSize(claudePath));
-        }
+        const snapshot = await collectLogSnapshot(claudePath);
+        const claudeLogSizeMB = bytesToMB(snapshot.totalBytes);
         const { processes } = await findClaudeProcesses();
-        const activity = await checkActivitySignals(processes);
+        const activity = await checkActivitySignals(processes, null, snapshot);
         const hangRisk = assessHangRisk(
           processes, activity, diskFreeGB,
           DEFAULT_CONFIG.hangNoActivitySeconds, 0, 0,

@@ -1,9 +1,19 @@
-import { describe, it, expect } from 'vitest';
-import { homedir } from 'os';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { mkdtemp, mkdir, writeFile, readFile, rm, symlink, readdir } from 'fs/promises';
+import { homedir, tmpdir } from 'os';
 import { join } from 'path';
-import { collectSystemInfo, formatDoctorReport, validateOutputPath } from '../src/doctor.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import {
+  collectSystemInfo,
+  formatDoctorReport,
+  validateOutputPath,
+  validateBundleOutputPath,
+} from '../src/doctor.js';
 import type { DoctorSummary } from '../src/doctor.js';
 import type { PreflightResult } from '../src/types.js';
+import { createMcpServer } from '../src/mcp-server.js';
+import { getGuardianDataPath } from '../src/defaults.js';
 
 describe('doctor', () => {
   describe('collectSystemInfo', () => {
@@ -140,6 +150,141 @@ describe('doctor', () => {
       const withDots = join(home, 'subdir', '..', '.claude-guardian', 'bundle.zip');
       const result = validateOutputPath(withDots);
       expect(result).not.toContain('..');
+    });
+  });
+
+  describe('guardian_doctor MCP path & symlink security', () => {
+    let tempRoot: string;
+    let fakeHome: string;
+    let outsideDir: string;
+    let origHome: string | undefined;
+    let origUserProfile: string | undefined;
+
+    beforeEach(async () => {
+      tempRoot = await mkdtemp(join(tmpdir(), 'guardian-doc-sec-'));
+      fakeHome = join(tempRoot, 'home');
+      outsideDir = join(tempRoot, 'outside');
+      await mkdir(join(fakeHome, '.claude-guardian'), { recursive: true });
+      await mkdir(outsideDir, { recursive: true });
+      origHome = process.env.HOME;
+      origUserProfile = process.env.USERPROFILE;
+      process.env.HOME = fakeHome;
+      process.env.USERPROFILE = fakeHome;
+    });
+
+    afterEach(async () => {
+      if (origHome === undefined) delete process.env.HOME;
+      else process.env.HOME = origHome;
+      if (origUserProfile === undefined) delete process.env.USERPROFILE;
+      else process.env.USERPROFILE = origUserProfile;
+      await rm(tempRoot, { recursive: true, force: true });
+    });
+
+    async function callDoctor(outputPath?: string) {
+      const server = createMcpServer();
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      const client = new Client({ name: 'sec-test-client', version: '1.0.0' });
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      try {
+        return await client.callTool({
+          name: 'guardian_doctor',
+          arguments: outputPath === undefined ? {} : { outputPath },
+        });
+      } finally {
+        await server.close();
+      }
+    }
+
+    it('rejects arbitrary paths outside the guardian data directory (even inside homedir)', async () => {
+      const outsideButInHome = join(fakeHome, 'evil.zip');
+      const res = await callDoctor(outsideButInHome);
+      expect(res.isError).toBe(true);
+      const text = (res.content as Array<{ type: string; text: string }>)[0].text;
+      expect(text).toContain('must be within the guardian data directory');
+    });
+
+    it('rejects overwriting an existing file inside the guardian data directory', async () => {
+      const existingZip = join(getGuardianDataPath(), 'existing.zip');
+      await writeFile(existingZip, 'do-not-overwrite', 'utf-8');
+
+      const res = await callDoctor(existingZip);
+      expect(res.isError).toBe(true);
+      const text = (res.content as Array<{ type: string; text: string }>)[0].text;
+      expect(text).toContain('already exists and will not be overwritten');
+      expect(await readFile(existingZip, 'utf-8')).toBe('do-not-overwrite');
+    });
+
+    it('rejects non-.zip targets inside the guardian data directory', async () => {
+      const nonZip = join(getGuardianDataPath(), 'notes.txt');
+      const res = await callDoctor(nonZip);
+      expect(res.isError).toBe(true);
+      const text = (res.content as Array<{ type: string; text: string }>)[0].text;
+      expect(text).toContain('must end with .zip');
+    });
+
+    it('rejects symlink directory escape (junction on Windows, dir symlink on POSIX)', async () => {
+      const targetSecret = join(outsideDir, 'secret.txt');
+      await writeFile(targetSecret, 'untouched', 'utf-8');
+
+      const linkDir = join(getGuardianDataPath(), 'escape-dir');
+      await symlink(outsideDir, linkDir, process.platform === 'win32' ? 'junction' : 'dir');
+
+      const escapedBundle = join(linkDir, 'bundle.zip');
+      const res = await callDoctor(escapedBundle);
+      expect(res.isError).toBe(true);
+      const text = (res.content as Array<{ type: string; text: string }>)[0].text;
+      expect(text).toMatch(/symbolic link|must resolve within/);
+      expect(await readdir(outsideDir)).toEqual(['secret.txt']);
+      expect(await readFile(targetSecret, 'utf-8')).toBe('untouched');
+    });
+
+    it('rejects symlink file target when file symlinks are supported', async () => {
+      const targetFile = join(outsideDir, 'victim.zip');
+      await writeFile(targetFile, 'victim-content', 'utf-8');
+      const linkFile = join(getGuardianDataPath(), 'link.zip');
+
+      let created = false;
+      try {
+        await symlink(targetFile, linkFile, 'file');
+        created = true;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code !== 'EPERM') throw err;
+      }
+
+      if (created) {
+        const res = await callDoctor(linkFile);
+        expect(res.isError).toBe(true);
+        const text = (res.content as Array<{ type: string; text: string }>)[0].text;
+        expect(text).toContain('symbolic link');
+        expect(await readFile(targetFile, 'utf-8')).toBe('victim-content');
+      } else {
+        // Windows without Developer Mode blocks unprivileged file symlinks;
+        // still assert validateBundleOutputPath enforces parent junction escape.
+        const linkDir = join(getGuardianDataPath(), 'escape-parent');
+        await symlink(outsideDir, linkDir, 'junction');
+        await expect(
+          validateBundleOutputPath(join(linkDir, 'victim.zip'), {
+            allowedRoot: getGuardianDataPath(),
+            rootLabel: 'the guardian data directory',
+            requireZip: true,
+          }),
+        ).rejects.toThrow(/symbolic link|must resolve within/);
+      }
+    });
+
+    it('allows creating a new .zip bundle inside the guardian data directory', { timeout: 20000 }, async () => {
+      const validZip = join(getGuardianDataPath(), 'legit-bundle.zip');
+      const res = await callDoctor(validZip);
+      expect(res.isError).toBeFalsy();
+      const text = (res.content as Array<{ type: string; text: string }>)[0].text;
+      expect(text).toContain(`Bundle saved: ${validZip}`);
+
+      const bytes = await readFile(validZip);
+      expect(bytes.length).toBeGreaterThan(22);
+      // ZIP local file header magic: PK\x03\x04
+      expect(bytes.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
     });
   });
 });

@@ -121,17 +121,25 @@ export async function findClaudeProcesses(): Promise<FindProcessesResult> {
 }
 
 /** Check activity signals from Claude's log directory + process CPU. */
-export async function checkActivitySignals(processes: ClaudeProcess[], enumerationError?: string | null): Promise<ActivitySignals> {
-  const claudePath = getClaudeProjectsPath();
+export async function checkActivitySignals(
+  processes: ClaudeProcess[],
+  enumerationError?: string | null,
+  logSnapshot?: { mostRecentMtimeMs: number },
+): Promise<ActivitySignals> {
   const sources: string[] = [];
   let mostRecentMtime = 0;
 
-  if (await pathExists(claudePath)) {
-    // Single traversal with pre-fetched stats — no redundant stat calls
-    const files = await listFilesWithStats(claudePath);
-    for (const f of files) {
-      if (f.mtimeMs > mostRecentMtime) {
-        mostRecentMtime = f.mtimeMs;
+  if (logSnapshot) {
+    mostRecentMtime = logSnapshot.mostRecentMtimeMs;
+  } else {
+    const claudePath = getClaudeProjectsPath();
+    if (await pathExists(claudePath)) {
+      // Single traversal with pre-fetched stats — no redundant stat calls
+      const files = await listFilesWithStats(claudePath);
+      for (const f of files) {
+        if (f.mtimeMs > mostRecentMtime) {
+          mostRecentMtime = f.mtimeMs;
+        }
       }
     }
   }

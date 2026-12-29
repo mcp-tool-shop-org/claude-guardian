@@ -31,6 +31,7 @@
   --sl-color-bg-nav: #f4f4f5;
   --sl-color-bg-sidebar: #f4f4f5;
   --sl-color-bg: #ffffff;
+  --sl-color-bg-inline-code: #f4f4f5;
   --sl-color-black: #ffffff;
   --sl-color-hairline-light: #e4e4e7;
   --sl-color-hairline: #d4d4d8;
@@ -47,6 +48,24 @@
   --sl-color-text-invert: #ffffff;
 }
 
+/* WCAG 2.2 AA (>= 4.5:1) contrast for 13px linked inline code in light mode */
+:root[data-theme='light'] .sl-markdown-content a code:not(:where(.not-content *)),
+:root[data-theme='light'] a code {
+  color: var(--sl-color-accent-high);
+  background-color: var(--sl-color-bg-inline-code, #f4f4f5);
+}
+
+:root[data-theme='light'] .sl-markdown-content a:hover code:not(:where(.not-content *)),
+:root[data-theme='light'] a:hover code {
+  color: var(--sl-color-white);
+  background-color: #d4d4d8;
+}
+
+/* WCAG 2.2 SC 2.5.3 Label in Name: keep shortcut keycaps out of search button visible label */
+site-search button[data-open-modal] > kbd {
+  display: none !important;
+}
+
 /* Ensure interactive search button border clears 3:1 non-text contrast in both themes */
 @media (min-width: 50rem) {
   button[data-open-modal] {
@@ -54,23 +73,26 @@
   }
 }
 
-/* Keyboard-accessible scrollable handbook tables */
-.sl-markdown-content .sl-table-scroll {
-  max-width: 100%;
+/* WCAG 2.2 SC 2.1.1 / 1.4.10: keyboard-focusable horizontal scroll for handbook tables */
+.sl-markdown-content .st-table-wrap {
   overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 0.5rem;
 }
 
-.sl-markdown-content .sl-table-scroll > table:not(:where(.not-content *)) {
-  display: table;
-  width: 100%;
-  overflow: visible;
-}
-
-.sl-markdown-content .sl-table-scroll:focus-visible,
+.sl-markdown-content .st-table-wrap:focus-visible,
 .sl-markdown-content pre[tabindex='0']:focus-visible,
 .expressive-code pre[tabindex='0']:focus-visible {
   outline: 2px solid var(--sl-color-accent);
   outline-offset: 2px;
+}
+
+.sl-markdown-content .st-table-wrap > table:not(:where(.not-content *)) {
+  display: table;
+  width: 100%;
+  overflow: visible;
+  margin-top: 0;
 }
 
 /* Forced-colors (Windows High Contrast) focus outlines and structural borders */
@@ -86,7 +108,7 @@
   }
 
   button[data-open-modal],
-  .sl-table-scroll,
+  .st-table-wrap,
   .expressive-code pre,
   .sl-markdown-content pre {
     border: 1px solid CanvasText;

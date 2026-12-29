@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.7] - 2026-12-29
+
+### Performance
+- Replaced shell-spawned disk-space checks with native `fs.promises.statfs` (`~0.66ms`) and batched process/handle monitor queries to cut polling overhead (#48)
+
+### Accessibility & Site
+- Upgraded `site/` to `@mcptoolshop/site-theme` `^2.4.2` with WCAG 2.2 AA mobile navigation, contrast, and focus-ring overrides (#47)
+
 ## [1.2.6] - 2026-12-29
 
 ### Security

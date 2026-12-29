@@ -1,0 +1,21 @@
+---
+import '@astrojs/starlight/style/markdown.css';
+
+const rawHtml = await Astro.slots.render('default');
+const html = rawHtml.replace(
+	/<table\b([^>]*)>([\s\S]*?)<\/table>/g,
+	(_match, attrs: string, inner: string) => {
+		const headerMatches = Array.from(inner.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/gi));
+		const headers = headerMatches
+			.map((m) => m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim())
+			.filter(Boolean);
+		const label = headers.length > 0
+			? `Data table: ${headers.slice(0, 3).join(', ')}`
+			: 'Data table';
+		const escapedLabel = label.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+		return `<div class="sl-table-scroll" tabindex="0" role="region" aria-label="${escapedLabel}"><table${attrs}>${inner}</table></div>`;
+	}
+);
+---
+
+<div class="sl-markdown-content" set:html={html} />

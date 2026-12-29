@@ -30,4 +30,95 @@ import { config } from '../site-config';
       {s.kind === 'api' && <ApiList apis={s.apis} />}
     </Section>
   ))}
+
+  <script is:inline>
+    (() => {
+      // 1. Hide decorative brand monogram badge so the brand link reads cleanly ("claude-guardian")
+      const brandBadge = document.querySelector('header > a > span:first-child');
+      if (brandBadge) {
+        brandBadge.setAttribute('aria-hidden', 'true');
+      }
+
+      // 2. Dismiss mobile <header details> menu on Escape, anchor click, or outside click
+      const mobileMenu = document.querySelector('header details');
+      if (mobileMenu instanceof HTMLDetailsElement) {
+        const summary = mobileMenu.querySelector('summary');
+        const closeMenu = (restoreFocus) => {
+          if (!mobileMenu.open) return;
+          mobileMenu.open = false;
+          if (restoreFocus && summary instanceof HTMLElement) {
+            summary.focus();
+          }
+        };
+
+        document.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && mobileMenu.open) {
+            event.preventDefault();
+            closeMenu(true);
+          }
+        });
+
+        mobileMenu.addEventListener('click', (event) => {
+          const target = event.target;
+          if (target instanceof Element && target.closest('a[href]')) {
+            closeMenu(false);
+          }
+        });
+
+        document.addEventListener('click', (event) => {
+          const target = event.target;
+          if (mobileMenu.open && target instanceof Node && !mobileMenu.contains(target)) {
+            closeMenu(false);
+          }
+        });
+      }
+
+      // 3. Ensure overflowing <pre> blocks, hero preview code lines, and DataTable wrappers are keyboard-scrollable regions
+      const scrollTargets = Array.from(
+        document.querySelectorAll('main pre, main div:has(> table), main p.overflow-x-auto')
+      );
+      const labelFor = (el) => {
+        if (el.tagName === 'PRE') {
+          const heading = el.closest('div')?.querySelector('h3')?.textContent?.trim();
+          return heading ? `${heading} code block` : 'Code block';
+        }
+        if (el.tagName === 'P') {
+          const previewLabel = el.closest('[data-copy-card]')?.querySelector('p')?.textContent?.trim();
+          return previewLabel ? `${previewLabel} command` : 'Code snippet';
+        }
+        const sectionHeading = el.closest('section')?.querySelector('h2')?.textContent?.trim();
+        return sectionHeading ? `${sectionHeading} table` : 'Data table';
+      };
+
+      const syncScrollable = (el) => {
+        if (!(el instanceof HTMLElement)) return;
+        if (el.scrollWidth > el.clientWidth + 1) {
+          el.setAttribute('tabindex', '0');
+          el.setAttribute('role', 'region');
+          if (!el.hasAttribute('aria-label')) {
+            el.setAttribute('aria-label', labelFor(el));
+          }
+        } else {
+          el.removeAttribute('tabindex');
+          el.removeAttribute('role');
+          el.removeAttribute('aria-label');
+        }
+      };
+
+      for (const el of scrollTargets) {
+        syncScrollable(el);
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver((entries) => {
+          for (const entry of entries) {
+            syncScrollable(entry.target);
+          }
+        });
+        for (const el of scrollTargets) {
+          observer.observe(el);
+        }
+      }
+    })();
+  </script>
 </BaseLayout>

@@ -1,10 +1,47 @@
-import { stat, readdir, readFile, writeFile, appendFile, mkdir, rename, open } from 'fs/promises';
+import { stat, readdir, writeFile, appendFile, mkdir, rename, open, unlink, type FileHandle } from 'fs/promises';
 import { join } from 'path';
 import { createReadStream, createWriteStream, existsSync } from 'fs';
 import { createGzip } from 'zlib';
+import { createInterface } from 'readline';
 import { pipeline } from 'stream/promises';
 import type { JournalEntry } from './types.js';
 import { getGuardianDataPath, getJournalPath } from './defaults.js';
+
+/** Default maximum concurrent filesystem operations during directory walks. */
+export const DEFAULT_FS_CONCURRENCY = 24;
+
+/** Default chunk size (64KB) for reverse tail reads and line trimming. */
+export const TAIL_CHUNK_SIZE = 64 * 1024;
+
+/** Create a lightweight async concurrency limiter with O(1) FIFO dequeue. */
+export function createFsLimiter(concurrency: number = DEFAULT_FS_CONCURRENCY): <T>(fn: () => Promise<T>) => Promise<T> {
+  const cap = Number.isFinite(concurrency) ? Math.max(1, Math.floor(concurrency)) : DEFAULT_FS_CONCURRENCY;
+  let active = 0;
+  let head = 0;
+  const queue: Array<() => void> = [];
+
+  return async function runLimited<T>(fn: () => Promise<T>): Promise<T> {
+    if (active >= cap) {
+      await new Promise<void>(resolve => {
+        queue.push(resolve);
+      });
+    }
+    active++;
+    try {
+      return await fn();
+    } finally {
+      active--;
+      if (head < queue.length) {
+        const next = queue[head++];
+        if (head > 64 && head * 2 >= queue.length) {
+          queue.splice(0, head);
+          head = 0;
+        }
+        next();
+      }
+    }
+  };
+}
 
 /** Get size of a file in bytes. Returns 0 if file doesn't exist. */
 export async function fileSize(filePath: string): Promise<number> {
@@ -16,41 +53,75 @@ export async function fileSize(filePath: string): Promise<number> {
   }
 }
 
-/** Get total size of a directory (recursive) in bytes. */
-export async function dirSize(dirPath: string): Promise<number> {
+/** Get total size of a directory (recursive) in bytes with bounded concurrency. */
+export async function dirSize(
+  dirPath: string,
+  concurrency: number = DEFAULT_FS_CONCURRENCY,
+): Promise<number> {
   let total = 0;
-  try {
-    const entries = await readdir(dirPath, { withFileTypes: true });
+  const limit = createFsLimiter(concurrency);
+
+  async function walk(currentDir: string): Promise<void> {
+    let entries;
+    try {
+      entries = await limit(() => readdir(currentDir, { withFileTypes: true }));
+    } catch {
+      return; // dir doesn't exist or unreadable
+    }
+
+    const tasks: Promise<void>[] = [];
     for (const entry of entries) {
-      const fullPath = join(dirPath, entry.name);
+      const fullPath = join(currentDir, entry.name);
       if (entry.isDirectory()) {
-        total += await dirSize(fullPath);
+        tasks.push(walk(fullPath));
       } else {
-        total += await fileSize(fullPath);
+        tasks.push(
+          limit(() => stat(fullPath))
+            .then(s => {
+              total += s.size;
+            })
+            .catch(() => {
+              // file disappeared between readdir and stat
+            }),
+        );
       }
     }
-  } catch {
-    // dir doesn't exist or unreadable
+    await Promise.all(tasks);
   }
+
+  await walk(dirPath);
   return total;
 }
 
-/** List all files in a directory recursively. */
-export async function listFilesRecursive(dirPath: string): Promise<string[]> {
+/** List all files in a directory recursively with bounded concurrency. */
+export async function listFilesRecursive(
+  dirPath: string,
+  concurrency: number = DEFAULT_FS_CONCURRENCY,
+): Promise<string[]> {
   const results: string[] = [];
-  try {
-    const entries = await readdir(dirPath, { withFileTypes: true });
+  const limit = createFsLimiter(concurrency);
+
+  async function walk(currentDir: string): Promise<void> {
+    let entries;
+    try {
+      entries = await limit(() => readdir(currentDir, { withFileTypes: true }));
+    } catch {
+      return; // dir doesn't exist or unreadable
+    }
+
+    const tasks: Promise<void>[] = [];
     for (const entry of entries) {
-      const fullPath = join(dirPath, entry.name);
+      const fullPath = join(currentDir, entry.name);
       if (entry.isDirectory()) {
-        results.push(...await listFilesRecursive(fullPath));
+        tasks.push(walk(fullPath));
       } else {
         results.push(fullPath);
       }
     }
-  } catch {
-    // dir doesn't exist or unreadable
+    await Promise.all(tasks);
   }
+
+  await walk(dirPath);
   return results;
 }
 
@@ -61,27 +132,43 @@ export interface FileWithStats {
   mtimeMs: number;
 }
 
-/** List all files in a directory recursively with stats (single traversal). */
-export async function listFilesWithStats(dirPath: string): Promise<FileWithStats[]> {
+/** List all files in a directory recursively with stats (single bounded-concurrency traversal). */
+export async function listFilesWithStats(
+  dirPath: string,
+  concurrency: number = DEFAULT_FS_CONCURRENCY,
+): Promise<FileWithStats[]> {
   const results: FileWithStats[] = [];
-  try {
-    const entries = await readdir(dirPath, { withFileTypes: true });
+  const limit = createFsLimiter(concurrency);
+
+  async function walk(currentDir: string): Promise<void> {
+    let entries;
+    try {
+      entries = await limit(() => readdir(currentDir, { withFileTypes: true }));
+    } catch {
+      return; // dir doesn't exist or unreadable
+    }
+
+    const tasks: Promise<void>[] = [];
     for (const entry of entries) {
-      const fullPath = join(dirPath, entry.name);
+      const fullPath = join(currentDir, entry.name);
       if (entry.isDirectory()) {
-        results.push(...await listFilesWithStats(fullPath));
+        tasks.push(walk(fullPath));
       } else {
-        try {
-          const s = await stat(fullPath);
-          results.push({ path: fullPath, size: s.size, mtimeMs: s.mtimeMs });
-        } catch {
-          // file disappeared between readdir and stat
-        }
+        tasks.push(
+          limit(() => stat(fullPath))
+            .then(s => {
+              results.push({ path: fullPath, size: s.size, mtimeMs: s.mtimeMs });
+            })
+            .catch(() => {
+              // file disappeared between readdir and stat
+            }),
+        );
       }
     }
-  } catch {
-    // dir doesn't exist or unreadable
+    await Promise.all(tasks);
   }
+
+  await walk(dirPath);
   return results;
 }
 
@@ -160,48 +247,98 @@ export async function gzipFile(filePath: string): Promise<string> {
 }
 
 /**
- * Read the last N lines of a file.
- * Uses reverse-seek for files > 1MB to avoid reading the entire file into memory.
+ * Locate the byte offset where the last `keepLines` lines begin, scanning
+ * backward from EOF using a single reusable Buffer chunk.
+ * Returns 0 if the file has <= `keepLines` lines.
  */
-export async function tailFile(filePath: string, lines: number): Promise<string> {
+async function findTailStartOffset(
+  fh: FileHandle,
+  totalSize: number,
+  keepLines: number,
+  chunkSize: number = TAIL_CHUNK_SIZE,
+): Promise<number> {
+  if (totalSize === 0) return 0;
+  const effectiveChunkSize = Math.max(1, Math.floor(chunkSize));
+  const buf = Buffer.allocUnsafe(Math.min(effectiveChunkSize, totalSize));
+  let position = totalSize;
+  let newlineCount = 0;
+
+  while (position > 0) {
+    const readSize = Math.min(effectiveChunkSize, position);
+    position -= readSize;
+    const { bytesRead } = await fh.read(buf, 0, readSize, position);
+    if (bytesRead === 0) break;
+
+    for (let i = bytesRead - 1; i >= 0; i--) {
+      if (buf[i] === 0x0a) {
+        newlineCount++;
+        if (newlineCount === keepLines) {
+          return position + i + 1;
+        }
+      }
+    }
+  }
+
+  return 0;
+}
+
+/**
+ * Read the last N lines of a file.
+ * Scans backward from EOF in raw Buffer chunks, concatenates once, and decodes
+ * UTF-8 once so multi-byte characters spanning chunk boundaries are preserved
+ * and repeated string concatenation is eliminated.
+ */
+export async function tailFile(
+  filePath: string,
+  lines: number,
+  chunkSize: number = TAIL_CHUNK_SIZE,
+): Promise<string> {
   if (!Number.isFinite(lines) || lines <= 0) {
     return '';
   }
   const keepLines = Math.floor(lines);
   try {
-    const info = await stat(filePath);
-    const SMALL_FILE_THRESHOLD = 1024 * 1024; // 1MB
-
-    if (info.size <= SMALL_FILE_THRESHOLD) {
-      // Small file: read all at once (fast path)
-      const content = await readFile(filePath, 'utf-8');
-      const allLines = content.split('\n');
-      return allLines.slice(-keepLines).join('\n');
-    }
-
-    // Large file: read from the end in chunks
-    const CHUNK_SIZE = 64 * 1024; // 64KB chunks
     const fh = await open(filePath, 'r');
     try {
-      let position = info.size;
-      let collected = '';
-      let lineCount = 0;
+      const info = await fh.stat();
+      if (info.size === 0) return '';
 
-      while (position > 0 && lineCount <= keepLines) {
-        const readSize = Math.min(CHUNK_SIZE, position);
+      const effectiveChunkSize = Math.max(1, Math.floor(chunkSize));
+      let position = info.size;
+      const chunks: Buffer[] = [];
+      let newlineCount = 0;
+
+      while (position > 0) {
+        const readSize = Math.min(effectiveChunkSize, position);
         position -= readSize;
-        const buf = Buffer.alloc(readSize);
-        await fh.read(buf, 0, readSize, position);
-        const chunk = buf.toString('utf-8');
-        collected = chunk + collected;
-        // Count newlines in the chunk (approximate — final count done after loop)
-        for (let i = 0; i < chunk.length; i++) {
-          if (chunk.charCodeAt(i) === 10) lineCount++;
+        const buf = Buffer.allocUnsafe(readSize);
+        const { bytesRead } = await fh.read(buf, 0, readSize, position);
+        if (bytesRead === 0) break;
+        const slice = bytesRead === readSize ? buf : buf.subarray(0, bytesRead);
+
+        let cutIndex = -1;
+        for (let i = slice.length - 1; i >= 0; i--) {
+          if (slice[i] === 0x0a) {
+            newlineCount++;
+            if (newlineCount === keepLines) {
+              cutIndex = i + 1;
+              break;
+            }
+          }
         }
+
+        if (cutIndex >= 0) {
+          if (cutIndex < slice.length) {
+            chunks.push(slice.subarray(cutIndex));
+          }
+          break;
+        }
+        chunks.push(slice);
       }
 
-      const allLines = collected.split('\n');
-      return allLines.slice(-keepLines).join('\n');
+      if (chunks.length === 0) return '';
+      chunks.reverse();
+      return Buffer.concat(chunks).toString('utf-8');
     } finally {
       await fh.close();
     }
@@ -210,21 +347,178 @@ export async function tailFile(filePath: string, lines: number): Promise<string>
   }
 }
 
-/** Trim a file to its last N lines. Returns new size in bytes. */
-export async function trimFileToLines(filePath: string, keepLines: number): Promise<number> {
-  const content = await readFile(filePath, 'utf-8');
+/**
+ * Trim a file to its last N lines using constant/bounded memory.
+ * Scans backward in raw Buffer chunks to find the exact byte offset, then
+ * streams the kept byte range into a sibling temp file and atomically renames.
+ * Returns the new size in bytes.
+ */
+export async function trimFileToLines(
+  filePath: string,
+  keepLines: number,
+  chunkSize: number = TAIL_CHUNK_SIZE,
+): Promise<number> {
   if (!Number.isFinite(keepLines) || keepLines <= 0) {
     await writeFile(filePath, '', 'utf-8');
     return 0;
   }
   const keep = Math.floor(keepLines);
-  const allLines = content.split('\n');
-  if (allLines.length <= keep) {
-    return Buffer.byteLength(content, 'utf-8');
+
+  let totalSize: number;
+  let startOffset: number;
+  const fh = await open(filePath, 'r');
+  try {
+    const info = await fh.stat();
+    totalSize = info.size;
+    if (totalSize === 0) return 0;
+    startOffset = await findTailStartOffset(fh, totalSize, keep, chunkSize);
+  } finally {
+    await fh.close();
   }
-  const trimmed = allLines.slice(-keep).join('\n');
-  await writeFile(filePath, trimmed, 'utf-8');
-  return Buffer.byteLength(trimmed, 'utf-8');
+
+  if (startOffset === 0) {
+    return totalSize;
+  }
+
+  const newSize = totalSize - startOffset;
+  const tmpPath = `${filePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  try {
+    if (newSize === 0) {
+      await writeFile(tmpPath, '');
+    } else {
+      await pipeline(
+        createReadStream(filePath, { start: startOffset }),
+        createWriteStream(tmpPath),
+      );
+    }
+    await rename(tmpPath, filePath);
+    return newSize;
+  } catch (err) {
+    await unlink(tmpPath).catch(() => {});
+    throw err;
+  }
+}
+
+/**
+ * Read entries from an append-only JSONL file.
+ * When `lastN` is a positive finite number, scans backward from EOF in raw
+ * Buffer chunks and stops as soon as `lastN` valid entries have been parsed.
+ * Tolerates blank and corrupt lines without losing surrounding entries.
+ */
+export async function readJsonlTail<T>(
+  filePath: string,
+  lastN?: number,
+  chunkSize: number = TAIL_CHUNK_SIZE,
+): Promise<T[]> {
+  const useTail = lastN !== undefined && Number.isFinite(lastN) && lastN > 0;
+
+  if (!useTail) {
+    try {
+      const entries: T[] = [];
+      const rl = createInterface({
+        input: createReadStream(filePath, { encoding: 'utf-8' }),
+        crlfDelay: Infinity,
+      });
+      for await (const rawLine of rl) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        try {
+          entries.push(JSON.parse(line) as T);
+        } catch {
+          // Skip corrupt line
+        }
+      }
+      return entries;
+    } catch {
+      return [];
+    }
+  }
+
+  const keep = Math.floor(lastN);
+  try {
+    const fh = await open(filePath, 'r');
+    try {
+      const info = await fh.stat();
+      if (info.size === 0) return [];
+
+      const effectiveChunkSize = Math.max(1, Math.floor(chunkSize));
+      let position = info.size;
+      let remainder = Buffer.alloc(0);
+      const validReversed: T[] = [];
+
+      while (position > 0 && validReversed.length < keep) {
+        const readSize = Math.min(effectiveChunkSize, position);
+        position -= readSize;
+        const buf = Buffer.allocUnsafe(readSize);
+        const { bytesRead } = await fh.read(buf, 0, readSize, position);
+        if (bytesRead === 0) break;
+        const chunk = bytesRead === readSize ? buf : buf.subarray(0, bytesRead);
+        const combined = remainder.length > 0 ? Buffer.concat([chunk, remainder]) : chunk;
+
+        let parseSlice: Buffer;
+        if (position > 0) {
+          const firstNl = combined.indexOf(0x0a);
+          if (firstNl === -1) {
+            remainder = Buffer.from(combined);
+            continue;
+          }
+          remainder = Buffer.from(combined.subarray(0, firstNl));
+          parseSlice = combined.subarray(firstNl + 1);
+        } else {
+          remainder = Buffer.alloc(0);
+          parseSlice = combined;
+        }
+
+        let end = parseSlice.length;
+        while (end > 0 && validReversed.length < keep) {
+          const nl = parseSlice.lastIndexOf(0x0a, end - 1);
+          const start = nl + 1;
+          if (start < end) {
+            const line = parseSlice.subarray(start, end).toString('utf-8').trim();
+            if (line.length > 0) {
+              try {
+                validReversed.push(JSON.parse(line) as T);
+              } catch {
+                // Skip corrupt line — don't lose the rest of the log
+              }
+            }
+          }
+          end = nl;
+        }
+      }
+
+      validReversed.reverse();
+      return validReversed;
+    } finally {
+      await fh.close();
+    }
+  } catch {
+    return [];
+  }
+}
+
+/** Count valid JSONL entries in a file using streaming I/O (constant memory). */
+export async function countJsonlEntries(filePath: string): Promise<number> {
+  try {
+    let count = 0;
+    const rl = createInterface({
+      input: createReadStream(filePath, { encoding: 'utf-8' }),
+      crlfDelay: Infinity,
+    });
+    for await (const rawLine of rl) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      try {
+        JSON.parse(line);
+        count++;
+      } catch {
+        // Skip corrupt line
+      }
+    }
+    return count;
+  } catch {
+    return 0;
+  }
 }
 
 /** Append a journal entry. */
@@ -239,24 +533,7 @@ export async function writeJournalEntry(entry: JournalEntry): Promise<void> {
 
 /** Read the journal (last N entries). Tolerates corrupt lines. */
 export async function readJournal(lastN?: number): Promise<JournalEntry[]> {
-  try {
-    const content = await readFile(getJournalPath(), 'utf-8');
-    const lines = content.trim().split('\n').filter(Boolean);
-    const entries: JournalEntry[] = [];
-    for (const line of lines) {
-      try {
-        entries.push(JSON.parse(line) as JournalEntry);
-      } catch {
-        // Skip corrupt line — don't lose the rest of the journal
-      }
-    }
-    if (lastN) {
-      return entries.slice(-lastN);
-    }
-    return entries;
-  } catch {
-    return [];
-  }
+  return readJsonlTail<JournalEntry>(getJournalPath(), lastN);
 }
 
 /** Bytes to MB, 2 decimal places. */

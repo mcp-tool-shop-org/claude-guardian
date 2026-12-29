@@ -1,8 +1,9 @@
-import { readFile, appendFile, mkdir } from 'fs/promises';
+import { appendFile, mkdir } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { randomUUID } from 'crypto';
 import { getGuardianDataPath, THRESHOLDS } from './defaults.js';
+import { readJsonlTail } from './fs-utils.js';
 import type { RiskLevel } from './process-monitor.js';
 
 /** An active or closed incident. */
@@ -119,20 +120,5 @@ async function appendIncidentLog(incident: Incident): Promise<void> {
 /** Read incident history. Tolerates corrupt lines. */
 export async function readIncidentLog(lastN?: number): Promise<Incident[]> {
   const logPath = join(getGuardianDataPath(), 'incidents.jsonl');
-  try {
-    const content = await readFile(logPath, 'utf-8');
-    const lines = content.trim().split('\n').filter(Boolean);
-    const entries: Incident[] = [];
-    for (const line of lines) {
-      try {
-        entries.push(JSON.parse(line) as Incident);
-      } catch {
-        // Skip corrupt line — don't lose the rest of the incident history
-      }
-    }
-    if (lastN) return entries.slice(-lastN);
-    return entries;
-  } catch {
-    return [];
-  }
+  return readJsonlTail<Incident>(logPath, lastN);
 }

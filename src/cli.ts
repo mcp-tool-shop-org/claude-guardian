@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 
 import { Command } from 'commander';
-import { scanLogs, fixLogs, formatPreflightReport, formatFixReport, healthBanner } from './log-manager.js';
+import { collectLogSnapshot, scanLogs, fixLogs, formatPreflightReport, formatFixReport, healthBanner } from './log-manager.js';
 import { generateBundle, formatDoctorReport } from './doctor.js';
 import { Watchdog, formatHealthStatus } from './watchdog.js';
 import { startMcpServer, formatBanner } from './mcp-server.js';
 import { startWatchDaemon } from './watch-daemon.js';
 import { findClaudeProcesses, checkActivitySignals, assessHangRisk, recommendActions } from './process-monitor.js';
 import { readState, isStateFresh, computeAttention } from './state.js';
-import { getDiskFreeGB, bytesToMB, pathExists, dirSize } from './fs-utils.js';
+import { getDiskFreeGB, bytesToMB } from './fs-utils.js';
 import { DEFAULT_CONFIG, getClaudeProjectsPath } from './defaults.js';
 import { Budget } from './budget.js';
 import { readBudget, writeBudget, emptyBudget } from './budget-store.js';
@@ -190,16 +190,14 @@ program
       }
       printFullStatus(state);
     } else {
-      // No daemon — build a live state snapshot
+      // No daemon — build a live state snapshot with a single-pass log walk
       const diskFreeGB = await getDiskFreeGB(homedir());
       const claudePath = getClaudeProjectsPath();
-      let claudeLogSizeMB = 0;
-      if (await pathExists(claudePath)) {
-        claudeLogSizeMB = bytesToMB(await dirSize(claudePath));
-      }
+      const snapshot = await collectLogSnapshot(claudePath);
+      const claudeLogSizeMB = bytesToMB(snapshot.totalBytes);
 
       const { processes } = await findClaudeProcesses();
-      const activity = await checkActivitySignals(processes);
+      const activity = await checkActivitySignals(processes, null, snapshot);
       const hangRisk = assessHangRisk(
         processes, activity, diskFreeGB,
         DEFAULT_CONFIG.hangNoActivitySeconds,
@@ -233,9 +231,9 @@ program
       }
       printFullStatus(liveState);
 
-      // Also show log scan when no daemon
+      // Also show log scan when no daemon (reusing single-pass snapshot)
       console.log('');
-      const result = await scanLogs();
+      const result = await scanLogs(DEFAULT_CONFIG, snapshot, diskFreeGB);
       console.log(formatPreflightReport(result));
       console.log('\n' + healthBanner(result));
     }

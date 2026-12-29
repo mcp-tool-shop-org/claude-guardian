@@ -1,4 +1,4 @@
-import { getDiskFreeGB, dirSize, bytesToMB, pathExists, writeJournalEntry } from './fs-utils.js';
+import { getDiskFreeGB, bytesToMB, writeJournalEntry } from './fs-utils.js';
 import { getClaudeProjectsPath, DEFAULT_CONFIG, THRESHOLDS } from './defaults.js';
 import { findClaudeProcesses, checkActivitySignals, assessHangRisk, recommendActions } from './process-monitor.js';
 import { writeState, withStateLock, computeAttention, type GuardianState, type Attention } from './state.js';
@@ -6,7 +6,7 @@ import { IncidentTracker } from './incident.js';
 import { Budget } from './budget.js';
 import { readBudget, writeBudget, emptyBudget, withBudgetLock } from './budget-store.js';
 import { getHandleCounts } from './handle-count.js';
-import { fixLogs } from './log-manager.js';
+import { collectLogSnapshot, fixLogs } from './log-manager.js';
 import { generateBundle } from './doctor.js';
 import { homedir } from 'os';
 
@@ -50,16 +50,14 @@ export async function startWatchDaemon(opts: Partial<WatchDaemonOptions> = {}): 
     pollInProgress = true;
     pollCount++;
     try {
-      // Collect signals
+      // Collect signals using a single-pass log snapshot per poll
       const claudePath = getClaudeProjectsPath();
       const diskFreeGB = await getDiskFreeGB(homedir());
-      let claudeLogSizeMB = 0;
-      if (await pathExists(claudePath)) {
-        claudeLogSizeMB = bytesToMB(await dirSize(claudePath));
-      }
+      const snapshot = await collectLogSnapshot(claudePath);
+      const claudeLogSizeMB = bytesToMB(snapshot.totalBytes);
 
       const { processes, enumerationError } = await findClaudeProcesses();
-      const activity = await checkActivitySignals(processes, enumerationError);
+      const activity = await checkActivitySignals(processes, enumerationError, snapshot);
 
       // Track process age (grace window)
       const now = Date.now();
@@ -107,7 +105,7 @@ export async function startWatchDaemon(opts: Partial<WatchDaemonOptions> = {}): 
       if (incidents.shouldCaptureBundle(processes.map(p => p.pid))) {
         log('CRITICAL — capturing diagnostics bundle (once per incident)...');
         try {
-          const bundle = await generateBundle();
+          const bundle = await generateBundle(undefined, { snapshot });
           incidents.markBundleCaptured(bundle.zipPath, processes.map(p => p.pid));
           log(`Bundle saved: ${bundle.zipPath}`);
           await writeJournalEntry({

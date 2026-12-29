@@ -1,6 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { promisify } from 'util';
+import type * as childProcess from 'child_process';
 import {
   findClaudeProcesses,
+  parseWindowsProcessList,
+  parsePosixPsOutput,
+  parseEtimeSeconds,
+  resetCpuSamples,
   checkActivitySignals,
   assessHangRisk,
   recommendActions,
@@ -9,7 +15,123 @@ import {
   type HangRisk,
 } from '../src/process-monitor.js';
 
+const mockState = vi.hoisted(() => ({
+  calls: [] as Array<{ file: string; args: readonly string[] }>,
+  nextStdout: null as string | null,
+}));
+
+vi.mock('child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('child_process')>();
+  const realAsync = promisify(actual.execFile);
+  const wrapped = Object.assign(
+    vi.fn(actual.execFile),
+    {
+      [promisify.custom]: async (
+        file: string,
+        args: readonly string[] = [],
+        opts?: childProcess.ExecFileOptions,
+      ) => {
+        mockState.calls.push({ file, args });
+        if (mockState.nextStdout !== null) {
+          const out = mockState.nextStdout;
+          mockState.nextStdout = null;
+          return { stdout: out, stderr: '' };
+        }
+        return realAsync(file, args as string[], opts ?? {});
+      },
+    },
+  );
+  return {
+    ...actual,
+    execFile: wrapped,
+  };
+});
+
 describe('process-monitor', () => {
+  beforeEach(() => {
+    resetCpuSamples();
+  });
+
+  describe('batched parsers (zero per-PID subprocesses)', () => {
+    it('parses Windows single object and array JSON with CPU delta and handleCount', () => {
+      const single = JSON.stringify({
+        Id: 101,
+        ProcessName: 'claude',
+        CPU: 10,
+        WorkingSet64: 100 * 1024 * 1024,
+        HandleCount: 321,
+        UptimeSeconds: 60,
+      });
+      const tick1 = parseWindowsProcessList(single, 1000);
+      expect(tick1).toHaveLength(1);
+      expect(tick1[0]).toEqual({
+        pid: 101,
+        name: 'claude',
+        cpuPercent: 0,
+        memoryMB: 100,
+        uptimeSeconds: 60,
+        handleCount: 321,
+      });
+
+      const batch = JSON.stringify([
+        { Id: 101, ProcessName: 'claude', CPU: 11, WorkingSet64: 110 * 1024 * 1024, HandleCount: 330, UptimeSeconds: 62 },
+        { Id: 202, ProcessName: 'claude-code', CPU: 5, WorkingSet64: 50 * 1024 * 1024, HandleCount: 150, UptimeSeconds: null },
+      ]);
+      const tick2 = parseWindowsProcessList(batch, 3000);
+      expect(tick2).toHaveLength(2);
+      expect(tick2[0].cpuPercent).toBe(50); // 1 CPU-sec over 2 wall-sec = 50%
+      expect(tick2[0].handleCount).toBe(330);
+      expect(tick2[1].uptimeSeconds).toBe(0);
+      expect(tick2[1].handleCount).toBe(150);
+
+      // Empty list clears stale samples cleanly.
+      expect(parseWindowsProcessList('', 5000)).toEqual([]);
+    });
+
+    it('parses POSIX ps output and elapsed time formats, filtering exact claude executable', () => {
+      expect(parseEtimeSeconds('05:30')).toBe(330);
+      expect(parseEtimeSeconds('01:02:03')).toBe(3723);
+      expect(parseEtimeSeconds('2-03:04:05')).toBe(2 * 86400 + 3 * 3600 + 4 * 60 + 5);
+
+      const sample = [
+        ' 1234  12.5 204800   01:02:03 claude',
+        ' 5678   0.5 102400      05:30 /usr/local/bin/claude',
+        ' 9999  99.0 512000 1-00:00:00 code',
+        ' 8888   1.0  51200      00:10 claude-helper',
+      ].join('\n');
+      const procs = parsePosixPsOutput(sample);
+      expect(procs).toEqual([
+        { pid: 1234, name: 'claude', cpuPercent: 12.5, memoryMB: 200, uptimeSeconds: 3723 },
+        { pid: 5678, name: '/usr/local/bin/claude', cpuPercent: 0.5, memoryMB: 100, uptimeSeconds: 330 },
+      ]);
+    });
+
+    it('executes exactly 1 batched subprocess call for 10 processes', async () => {
+      mockState.calls.length = 0;
+      const tenWin = JSON.stringify(
+        Array.from({ length: 10 }, (_, i) => ({
+          Id: 1000 + i,
+          ProcessName: 'claude',
+          CPU: i * 1.5,
+          WorkingSet64: 100 * 1024 * 1024,
+          HandleCount: 200 + i,
+          UptimeSeconds: 120 + i,
+        })),
+      );
+      const tenPosix = Array.from({ length: 10 }, (_, i) =>
+        ` ${1000 + i} 1.5 102400 02:00 claude`,
+      ).join('\n');
+      mockState.nextStdout = process.platform === 'win32' ? tenWin : tenPosix;
+
+      const result = await findClaudeProcesses();
+      expect(result.enumerationError).toBeNull();
+      expect(result.processes).toHaveLength(10);
+      expect(mockState.calls).toHaveLength(1);
+      if (process.platform === 'win32') {
+        expect(result.processes.every(p => typeof p.handleCount === 'number')).toBe(true);
+      }
+    });
+  });
   describe('findClaudeProcesses', () => {
     it('returns an array (may be empty if no Claude running)', async () => {
       const result = await findClaudeProcesses();

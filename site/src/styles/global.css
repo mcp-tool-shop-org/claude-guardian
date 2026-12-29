@@ -1,3 +1,97 @@
 @import "tailwindcss";
 @import "@mcptoolshop/site-theme/styles/theme.css";
 @source "../../node_modules/@mcptoolshop/site-theme";
+
+/* WCAG 2.2 SC 1.4.11 Non-text contrast (>= 3:1 on #09090b and #18181b) */
+@theme {
+  --color-edge: #71717a;
+  --color-edge-interactive: #71717a;
+}
+
+/* WCAG 2.2 SC 2.5.8 Target Size (Minimum): >= 24x24px on nav/footer links & buttons */
+@layer base {
+  header a,
+  header summary,
+  header button,
+  footer a,
+  main button,
+  button[data-site-theme-copy],
+  a[role='button'] {
+    min-height: 24px;
+    min-width: 24px;
+  }
+
+  header nav a,
+  footer a {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+/* WCAG 2.2 SC 1.4.10 Reflow (320px/375px) & overflow guards */
+main,
+section,
+section > *,
+.grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+header {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+header nav,
+footer nav {
+  flex-wrap: wrap;
+}
+
+h1,
+h2,
+h3 {
+  overflow-wrap: break-word;
+}
+
+div:has(> table) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+main pre,
+main [class*='overflow-x-auto'] {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+main :not(pre) > code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+main pre:focus-visible,
+main [class*='overflow-x-auto']:focus-visible,
+div:has(> table):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Forced-colors (Windows High Contrast) focus indicators and borders */
+@media (forced-colors: active) {
+  a:focus-visible,
+  button:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+
+  header a,
+  header summary,
+  main a,
+  main pre,
+  div:has(> table),
+  section {
+    border-color: CanvasText;
+  }
+}

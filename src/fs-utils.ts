@@ -1,4 +1,4 @@
-import { stat, readdir, writeFile, appendFile, mkdir, rename, open, unlink, type FileHandle } from 'fs/promises';
+import { stat, statfs, readdir, writeFile, appendFile, mkdir, rename, open, unlink, type FileHandle } from 'fs/promises';
 import { join } from 'path';
 import { createReadStream, createWriteStream, existsSync } from 'fs';
 import { createGzip } from 'zlib';
@@ -174,22 +174,46 @@ export async function listFilesWithStats(
 
 /** Get disk free space in GB for the drive containing a given path. */
 export async function getDiskFreeGB(targetPath: string): Promise<number> {
+  // Normalize Git Bash style Windows paths (/c/Users -> C:/Users) before statfs.
+  let normalized = targetPath;
+  let drive: string | null = null;
+  if (process.platform === 'win32') {
+    if (/^\/[a-zA-Z]\//.test(targetPath)) {
+      drive = targetPath[1].toUpperCase() + ':';
+      normalized = drive + targetPath.substring(2);
+    } else if (/^[a-zA-Z]:/.test(targetPath)) {
+      drive = targetPath.substring(0, 2).toUpperCase();
+    }
+  }
+
+  // Primary path: native Node.js fs.promises.statfs (zero subprocess fork).
+  if (typeof statfs === 'function') {
+    const candidates = drive && normalized !== `${drive}\\` ? [normalized, `${drive}\\`] : [normalized];
+    for (const candidate of candidates) {
+      try {
+        const stats = await statfs(candidate);
+        const freeBytes = Number(stats.bavail) * Number(stats.bsize);
+        if (Number.isFinite(freeBytes) && freeBytes >= 0) {
+          return freeBytes / (1024 ** 3);
+        }
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code === 'ENOENT' && candidate !== candidates[candidates.length - 1]) {
+          continue;
+        }
+        break;
+      }
+    }
+  }
+
+  // Fallback path for environments where statfs is unavailable or fails.
   try {
     const { execFile } = await import('child_process');
     const { promisify } = await import('util');
     const execFileAsync = promisify(execFile);
 
     if (process.platform === 'win32') {
-      // Normalize path: convert /f/AI → F:, F:\AI → F:, \\server\share → unsupported
-      let drive: string | null = null;
-      if (targetPath.match(/^\/[a-zA-Z]\//)) {
-        // Git Bash style: /c/Users → C:
-        drive = targetPath[1].toUpperCase() + ':';
-      } else if (targetPath.match(/^[a-zA-Z]:/)) {
-        drive = targetPath.substring(0, 2).toUpperCase();
-      }
       // UNC paths (\\server\share) and other formats: fall through to return -1
-
       if (drive) {
         // Try PowerShell first (wmic is deprecated on newer Windows)
         try {

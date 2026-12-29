@@ -1,10 +1,137 @@
 import { execFile } from 'child_process';
+import { basename } from 'path';
 import { promisify } from 'util';
-import pidusage from 'pidusage';
 import { getClaudeProjectsPath, THRESHOLDS } from './defaults.js';
 import { listFilesWithStats, pathExists } from './fs-utils.js';
 
 const execFileAsync = promisify(execFile);
+
+interface CpuSample {
+  cpuSeconds: number;
+  timestampMs: number;
+}
+
+const prevCpuSamples = new Map<number, CpuSample>();
+
+/** Clear cached CPU delta samples (for tests). */
+export function resetCpuSamples(): void {
+  prevCpuSamples.clear();
+}
+
+/** Parse POSIX `ps` elapsed time (`[[dd-]hh:]mm:ss`) into seconds. */
+export function parseEtimeSeconds(raw: string): number {
+  const s = raw.trim();
+  if (!s) return 0;
+  let days = 0;
+  let rest = s;
+  const dashIdx = s.indexOf('-');
+  if (dashIdx !== -1) {
+    days = Number.parseInt(s.slice(0, dashIdx), 10) || 0;
+    rest = s.slice(dashIdx + 1);
+  }
+  const parts = rest.split(':').map(p => Number.parseInt(p, 10));
+  if (parts.some(n => Number.isNaN(n))) return 0;
+  if (parts.length === 3) {
+    return days * 86400 + parts[0] * 3600 + parts[1] * 60 + parts[2];
+  }
+  if (parts.length === 2) {
+    return days * 86400 + parts[0] * 60 + parts[1];
+  }
+  if (parts.length === 1) {
+    return days * 86400 + parts[0];
+  }
+  return 0;
+}
+
+/**
+ * Parse batched Windows PowerShell JSON output into ClaudeProcess entries.
+ * Computes CPU% from cumulative CPU-second deltas without spawning per-PID
+ * `pidusage` subprocesses, and captures HandleCount in the same query.
+ */
+export function parseWindowsProcessList(
+  stdout: string,
+  nowMs: number = Date.now(),
+): ClaudeProcess[] {
+  const trimmed = stdout.trim();
+  if (!trimmed) {
+    prevCpuSamples.clear();
+    return [];
+  }
+  const raw = JSON.parse(trimmed);
+  const items = Array.isArray(raw) ? raw : [raw];
+  const alivePids = new Set<number>();
+  const processes: ClaudeProcess[] = [];
+
+  for (const item of items) {
+    const pid = Number(item?.Id);
+    if (!Number.isInteger(pid) || pid <= 0) continue;
+    alivePids.add(pid);
+
+    let cpuPercent = 0;
+    const cpuSeconds = typeof item.CPU === 'number' && Number.isFinite(item.CPU) ? item.CPU : null;
+    if (cpuSeconds !== null) {
+      const prev = prevCpuSamples.get(pid);
+      if (prev && nowMs > prev.timestampMs && cpuSeconds >= prev.cpuSeconds) {
+        const dtSec = (nowMs - prev.timestampMs) / 1000;
+        cpuPercent = Math.round(((cpuSeconds - prev.cpuSeconds) / dtSec) * 100 * 100) / 100;
+      }
+      prevCpuSamples.set(pid, { cpuSeconds, timestampMs: nowMs });
+    }
+
+    const workingSet = typeof item.WorkingSet64 === 'number' && Number.isFinite(item.WorkingSet64)
+      ? item.WorkingSet64
+      : 0;
+    const uptime = typeof item.UptimeSeconds === 'number' && Number.isFinite(item.UptimeSeconds)
+      ? Math.max(0, Math.round(item.UptimeSeconds))
+      : 0;
+    const handleCount = typeof item.HandleCount === 'number' && Number.isFinite(item.HandleCount)
+      ? Math.max(0, Math.trunc(item.HandleCount))
+      : null;
+
+    processes.push({
+      pid,
+      name: typeof item.ProcessName === 'string' && item.ProcessName ? item.ProcessName : 'claude',
+      cpuPercent,
+      memoryMB: Math.round((workingSet / (1024 * 1024)) * 100) / 100,
+      uptimeSeconds: uptime,
+      handleCount,
+    });
+  }
+
+  for (const pid of prevCpuSamples.keys()) {
+    if (!alivePids.has(pid)) prevCpuSamples.delete(pid);
+  }
+
+  return processes;
+}
+
+/**
+ * Parse batched POSIX `ps -ax -o pid=,pcpu=,rss=,etime=,comm=` output,
+ * keeping only executables whose basename is `claude` (matching `pgrep -x claude`).
+ */
+export function parsePosixPsOutput(stdout: string): ClaudeProcess[] {
+  const processes: ClaudeProcess[] = [];
+  for (const rawLine of stdout.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const m = /^(\d+)\s+([0-9.]+)\s+(\d+)\s+(\S+)\s+(.+)$/.exec(line);
+    if (!m) continue;
+    const pid = Number.parseInt(m[1], 10);
+    const cpuPercent = Number.parseFloat(m[2]);
+    const rssKB = Number.parseInt(m[3], 10);
+    const etime = m[4];
+    const comm = m[5].trim();
+    if (basename(comm) !== 'claude') continue;
+    processes.push({
+      pid,
+      name: comm || 'claude',
+      cpuPercent: Number.isFinite(cpuPercent) ? Math.round(cpuPercent * 100) / 100 : 0,
+      memoryMB: Number.isFinite(rssKB) ? Math.round((rssKB / 1024) * 100) / 100 : 0,
+      uptimeSeconds: parseEtimeSeconds(etime),
+    });
+  }
+  return processes;
+}
 
 export interface ClaudeProcess {
   pid: number;
@@ -50,68 +177,35 @@ export interface FindProcessesResult {
   enumerationError: string | null;
 }
 
-/** Find PIDs that look like Claude Code processes. */
+/** Find PIDs that look like Claude Code processes in a single batched OS query. */
 export async function findClaudeProcesses(): Promise<FindProcessesResult> {
-  const processes: ClaudeProcess[] = [];
+  let processes: ClaudeProcess[] = [];
   let enumerationError: string | null = null;
 
   try {
     if (process.platform === 'win32') {
-      const { stdout } = await execFileAsync('powershell', [
-        '-NoProfile', '-Command',
-        `Get-Process | Where-Object { $_.ProcessName -match '^claude' } | Select-Object Id, ProcessName, CPU, WorkingSet64 | ConvertTo-Json -Compress`,
-      ], { timeout: 5000 });
-
-      if (stdout.trim()) {
-        const raw = JSON.parse(stdout.trim());
-        const items = Array.isArray(raw) ? raw : [raw];
-        for (const item of items) {
-          if (!item.Id) continue;
-          try {
-            const usage = await pidusage(item.Id);
-            processes.push({
-              pid: item.Id,
-              name: item.ProcessName || 'claude',
-              cpuPercent: Math.round(usage.cpu * 100) / 100,
-              memoryMB: Math.round((usage.memory / (1024 * 1024)) * 100) / 100,
-              uptimeSeconds: Math.round(usage.elapsed / 1000),
-            });
-          } catch {
-            processes.push({
-              pid: item.Id,
-              name: item.ProcessName || 'claude',
-              cpuPercent: 0,
-              memoryMB: Math.round((item.WorkingSet64 || 0) / (1024 * 1024)),
-              uptimeSeconds: 0,
-            });
-          }
-        }
-      }
+      const script = [
+        "$now = Get-Date",
+        "Get-Process | Where-Object { $_.ProcessName -match '^claude' } | ForEach-Object {",
+        "  $up = $null",
+        "  try { if ($_.StartTime) { $up = [int][Math]::Max(0, ($now - $_.StartTime).TotalSeconds) } } catch {}",
+        "  [PSCustomObject]@{ Id = $_.Id; ProcessName = $_.ProcessName; CPU = $_.CPU; WorkingSet64 = $_.WorkingSet64; HandleCount = $_.HandleCount; UptimeSeconds = $up }",
+        "} | ConvertTo-Json -Compress",
+      ].join('; ');
+      const { stdout } = await execFileAsync(
+        'powershell',
+        ['-NoProfile', '-Command', script],
+        { timeout: 5000 },
+      );
+      processes = parseWindowsProcessList(stdout);
     } else {
-      try {
-        // Match executables starting with "claude" — excludes editors/scripts with "claude" in args
-        const { stdout } = await execFileAsync('pgrep', ['-x', 'claude'], { timeout: 5000 });
-        const pids = stdout.trim().split('\n').filter(Boolean).map(Number);
-
-        for (const pid of pids) {
-          try {
-            const usage = await pidusage(pid);
-            let name = 'claude';
-            try {
-              const { stdout: psOut } = await execFileAsync('ps', ['-p', String(pid), '-o', 'comm=']);
-              name = psOut.trim() || 'claude';
-            } catch { /* fallback */ }
-
-            processes.push({
-              pid,
-              name,
-              cpuPercent: Math.round(usage.cpu * 100) / 100,
-              memoryMB: Math.round((usage.memory / (1024 * 1024)) * 100) / 100,
-              uptimeSeconds: Math.round(usage.elapsed / 1000),
-            });
-          } catch { /* process disappeared */ }
-        }
-      } catch { /* pgrep found nothing */ }
+      // Single batched ps invocation (Linux procps + macOS BSD compatible).
+      const { stdout } = await execFileAsync(
+        'ps',
+        ['-ax', '-o', 'pid=,pcpu=,rss=,etime=,comm='],
+        { timeout: 5000 },
+      );
+      processes = parsePosixPsOutput(stdout);
     }
   } catch (err) {
     enumerationError = err instanceof Error ? err.message : String(err);

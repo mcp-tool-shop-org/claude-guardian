@@ -1,10 +1,24 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtemp, mkdir, writeFile, readFile, rm, readdir, utimes, stat } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
+
+const execFileSpyState = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock('child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('child_process')>();
+  return {
+    ...actual,
+    execFile: vi.fn((...args: Parameters<typeof actual.execFile>) => {
+      execFileSpyState.count++;
+      return actual.execFile(...args);
+    }),
+  };
+});
 import {
   createFsLimiter,
   dirSize,
+  getDiskFreeGB,
   listFilesRecursive,
   listFilesWithStats,
   tailFile,
@@ -303,6 +317,15 @@ describe('perf remediations', () => {
       const incLast2 = await readIncidentLog(2);
       expect(incLast2.map(e => e.reason)).toEqual(['inc-6', 'inc-7']);
       expect(getGuardianDataPath()).toContain(fakeHome);
+    });
+  });
+
+  describe('getDiskFreeGB native statfs (zero subprocess fork)', () => {
+    it('returns positive free GB without spawning a subprocess', async () => {
+      execFileSpyState.count = 0;
+      const freeGB = await getDiskFreeGB(tempDir);
+      expect(freeGB).toBeGreaterThan(0);
+      expect(execFileSpyState.count).toBe(0);
     });
   });
 });

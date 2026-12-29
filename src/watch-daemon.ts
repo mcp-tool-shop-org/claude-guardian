@@ -153,9 +153,12 @@ export async function startWatchDaemon(opts: Partial<WatchDaemonOptions> = {}): 
         return b;
       });
 
-      // Handle counts (best-effort, attached to process objects)
-      if (processes.length > 0) {
-        const handleResults = await getHandleCounts(processes.map(p => p.pid));
+      // Handle counts (best-effort; skip PIDs already populated by batched findClaudeProcesses).
+      const pidsNeedingHandles = processes
+        .filter(p => p.handleCount === undefined)
+        .map(p => p.pid);
+      if (pidsNeedingHandles.length > 0) {
+        const handleResults = await getHandleCounts(pidsNeedingHandles);
         for (const hc of handleResults) {
           const proc = processes.find(p => p.pid === hc.pid);
           if (proc) proc.handleCount = hc.count;

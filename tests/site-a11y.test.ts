@@ -51,11 +51,11 @@ function extractCustomProps(block: string): Record<string, string> {
 }
 
 describe('site accessibility & theme regressions (WCAG 2.2 AA)', () => {
-  it('upgrades @mcptoolshop/site-theme to ^2.4.1', () => {
+  it('upgrades @mcptoolshop/site-theme to ^2.4.2', () => {
     const pkg = JSON.parse(readSiteFile('package.json')) as {
       dependencies?: Record<string, string>;
     };
-    expect(pkg.dependencies?.['@mcptoolshop/site-theme']).toBe('^2.4.1');
+    expect(pkg.dependencies?.['@mcptoolshop/site-theme']).toBe('^2.4.2');
   });
 
   it('enforces SC 1.4.11 border contrast (>= 3:1) in global.css', () => {
@@ -143,9 +143,18 @@ describe('site accessibility & theme regressions (WCAG 2.2 AA)', () => {
     expect(contrastRatio('#71717a', '#09090b')).toBeGreaterThanOrEqual(3);
     expect(contrastRatio('#71717a', '#ffffff')).toBeGreaterThanOrEqual(3);
 
-    // Keyboard scroll focus indicators
-    expect(css).toContain('.sl-table-scroll');
-    expect(css).toContain('.sl-table-scroll:focus-visible');
+    // Light-mode linked inline code >= 4.5:1 (SC 1.4.3)
+    expect(contrastRatio(light['--sl-color-accent-high'], light['--sl-color-bg-inline-code'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(light['--sl-color-white'], '#d4d4d8')).toBeGreaterThanOrEqual(4.5);
+    expect(css).toContain(":root[data-theme='light'] .sl-markdown-content a code:not(:where(.not-content *))");
+    expect(css).toContain('site-search button[data-open-modal] > kbd');
+
+    // Keyboard scroll focus indicators and table reset
+    expect(css).toContain('.st-table-wrap');
+    expect(css).toContain('.st-table-wrap:focus-visible');
+    expect(css).toContain('display: table;');
+    expect(css).toContain('overflow: visible;');
+    expect(css).toContain('margin-top: 0;');
     expect(css).toContain(".expressive-code pre[tabindex='0']:focus-visible");
   });
 
@@ -159,15 +168,13 @@ describe('site accessibility & theme regressions (WCAG 2.2 AA)', () => {
     expect(astroConfig).toContain("el.properties['aria-label'] = label");
 
     const mdContent = readSiteFile('src/components/MarkdownContent.astro');
-    expect(mdContent).toContain('class="sl-table-scroll"');
-    expect(mdContent).toContain('tabindex="0"');
-    expect(mdContent).toContain('role="region"');
-    expect(mdContent).toContain('aria-label=');
+    expect(mdContent).toContain('@mcptoolshop/site-theme/accessible-tables');
+    expect(mdContent).toContain('wrapAccessibleTablesHtml');
 
     const search = readSiteFile('src/components/Search.astro');
-    expect(search).toMatch(/<span class="sl-hidden md:sl-block" aria-hidden="true">/);
-    expect(search).toMatch(/<kbd class="sl-hidden md:sl-flex" aria-hidden="true"/);
-    expect(search).toMatch(/aria-label=\{Astro\.locals\.t\('search\.label'\)\}/);
+    expect(search).toContain('@astrojs/starlight/components/Search.astro');
+    expect(search).toContain('shortcut.remove()');
+    expect(search).toContain('display: none !important;');
   });
 
   it('adds ResizeObserver keyboard-scroll support to landing page code cards & tables (SC 2.1.1)', () => {
@@ -184,8 +191,8 @@ describe('site accessibility & theme regressions (WCAG 2.2 AA)', () => {
     const sampleDoc = resolve(SITE, 'dist/handbook/commands/index.html');
     if (!existsSync(sampleDoc)) return;
     const html = readFileSync(sampleDoc, 'utf8');
-    expect(html).toContain('class="sl-table-scroll" tabindex="0" role="region"');
+    expect(html).toContain('class="st-table-wrap" tabindex="0" role="group"');
     expect(html).toMatch(/<pre\b[^>]*tabindex="0"[^>]*role="region"[^>]*aria-label=/);
-    expect(html).toMatch(/<kbd class="sl-hidden md:sl-flex\b[^"]*" aria-hidden="true"/);
+    expect(html).toContain('shortcut.remove()');
   });
 });

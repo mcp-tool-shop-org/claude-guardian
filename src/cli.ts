@@ -11,7 +11,7 @@ import { readState, isStateFresh, computeAttention } from './state.js';
 import { getDiskFreeGB, bytesToMB } from './fs-utils.js';
 import { DEFAULT_CONFIG, getClaudeProjectsPath } from './defaults.js';
 import { Budget } from './budget.js';
-import { readBudget, writeBudget, emptyBudget } from './budget-store.js';
+import { readBudget, writeBudget, emptyBudget, withBudgetLock } from './budget-store.js';
 import { GuardianError } from './errors.js';
 import { homedir } from 'os';
 import { createRequire } from 'node:module';
@@ -369,11 +369,14 @@ budgetCmd
   .option('--ttl <seconds>', 'Lease time-to-live in seconds', '60')
   .option('--reason <text>', 'Reason for acquiring', 'manual')
   .action(async (slotsStr: string, opts) => {
-    const data = await readBudget() ?? emptyBudget();
-    const budget = new Budget(data);
-    budget.expireLeases();
-    const result = budget.acquire(parseInt(slotsStr, 10), parseInt(opts.ttl, 10), opts.reason);
-    await writeBudget(budget.getData());
+    const result = await withBudgetLock(async () => {
+      const data = await readBudget() ?? emptyBudget();
+      const budget = new Budget(data);
+      budget.expireLeases();
+      const acquired = budget.acquire(parseInt(slotsStr, 10), parseInt(opts.ttl, 10), opts.reason);
+      await writeBudget(budget.getData());
+      return acquired;
+    });
 
     if (result.granted) {
       console.log(`Lease granted: ${result.lease!.id} (${result.lease!.slots} slot(s), TTL ${opts.ttl}s)`);
@@ -389,15 +392,21 @@ budgetCmd
   .description('Release a lease by ID.')
   .argument('<id>', 'Lease ID to release')
   .action(async (id: string) => {
-    const data = await readBudget();
-    if (!data) {
+    const outcome = await withBudgetLock(async () => {
+      const data = await readBudget();
+      if (!data) {
+        return { initialized: false, released: false };
+      }
+      const budget = new Budget(data);
+      const released = budget.release(id);
+      await writeBudget(budget.getData());
+      return { initialized: true, released };
+    });
+    if (!outcome.initialized) {
       console.log('[guardian] No budget state.');
       return;
     }
-    const budget = new Budget(data);
-    const released = budget.release(id);
-    await writeBudget(budget.getData());
-    console.log(released ? `Lease ${id} released.` : `Lease ${id} not found.`);
+    console.log(outcome.released ? `Lease ${id} released.` : `Lease ${id} not found.`);
   });
 
 // ─── mcp ───

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { IncidentTracker } from '../src/incident.js';
+import { IncidentTracker, buildIncidentSignature } from '../src/incident.js';
+import { THRESHOLDS } from '../src/defaults.js';
 
 describe('IncidentTracker', () => {
   let tracker: IncidentTracker;
@@ -119,6 +120,37 @@ describe('IncidentTracker', () => {
 
       // Different PID → allowed
       expect(tracker.shouldCaptureBundle([2000])).toBe(true);
+    });
+
+    it('deduplicates identical critical incidents when no PIDs are present within cooldown', async () => {
+      const t0 = 1_750_000_000_000;
+      await tracker.update('critical', 'Disk free: 1GB');
+      expect(tracker.shouldCaptureBundle([], t0)).toBe(true);
+      tracker.markBundleCaptured('/bundle-disk-1.zip', [], t0);
+
+      // Close and reopen identical incident within cooldown
+      await tracker.update('ok', '');
+      await tracker.update('critical', '  disk free: 1gb  ');
+      expect(tracker.shouldCaptureBundle([], t0 + 10_000)).toBe(false);
+
+      // Once cooldown expires, bundle capture is allowed again
+      const afterCooldown = t0 + THRESHOLDS.bundleCooldownSeconds * 1000 + 1;
+      expect(tracker.shouldCaptureBundle([], afterCooldown)).toBe(true);
+    });
+
+    it('allows distinct incident reasons when PIDs are empty', async () => {
+      const t0 = 1_750_000_000_000;
+      await tracker.update('critical', 'Disk free: 1GB');
+      tracker.markBundleCaptured('/bundle-disk.zip', [], t0);
+
+      await tracker.update('ok', '');
+      await tracker.update('critical', 'Memory critical');
+      expect(tracker.shouldCaptureBundle([], t0 + 1000)).toBe(true);
+    });
+
+    it('buildIncidentSignature normalizes reason and sorts/deduplicates PIDs', () => {
+      expect(buildIncidentSignature('  Hang Detected  ', [300, 100, 300, -1, 0])).toBe('hang detected|100,300');
+      expect(buildIncidentSignature('Hang detected', [100, 300])).toBe('hang detected|100,300');
     });
   });
 

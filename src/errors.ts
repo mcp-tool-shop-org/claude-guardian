@@ -6,8 +6,10 @@
 /** Error codes — one per failure mode. */
 export type GuardianErrorCode =
   | 'STATE_CORRUPT'
+  | 'STATE_READ_FAILED'
   | 'STATE_WRITE_FAILED'
   | 'BUDGET_CORRUPT'
+  | 'BUDGET_READ_FAILED'
   | 'BUDGET_WRITE_FAILED'
   | 'BUNDLE_FAILED'
   | 'SCAN_FAILED'

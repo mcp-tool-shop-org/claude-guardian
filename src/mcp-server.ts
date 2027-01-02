@@ -6,7 +6,7 @@ import { generateBundle, formatDoctorReport } from './doctor.js';
 import { getDiskFreeGB, bytesToMB } from './fs-utils.js';
 import { getClaudeProjectsPath, getGuardianDataPath, DEFAULT_CONFIG } from './defaults.js';
 import { findClaudeProcesses, checkActivitySignals, assessHangRisk, recommendActions } from './process-monitor.js';
-import { readState, isStateFresh, computeAttention, type GuardianState } from './state.js';
+import { readState, writeState, withStateLock, isStateFresh, computeAttention, type GuardianState } from './state.js';
 import { readBudget, writeBudget, emptyBudget, withBudgetLock } from './budget-store.js';
 import { Budget } from './budget.js';
 import { generateRecoveryPlan, formatRecoveryPlan } from './recovery-plan.js';
@@ -250,15 +250,30 @@ export function createMcpServer(): McpServer {
         }
       }
 
-      // 2. Bundle capture for active incident without bundle
+      // 2. Bundle capture for active incident without bundle (deduplicated across processes)
       if (effectiveState.activeIncident &&
           (effectiveState.hangRisk.level === 'warn' || effectiveState.hangRisk.level === 'critical') &&
           !effectiveState.activeIncident.bundleCaptured) {
-        try {
-          const bundle = await generateBundle();
-          actions.push(`Doctor bundle saved: ${bundle.zipPath}`);
-        } catch (err) {
-          actions.push(`Doctor bundle failed: ${err instanceof Error ? err.message : String(err)}`);
+        const incidentId = effectiveState.activeIncident.id;
+        const alreadyCaptured = await withStateLock(async () => {
+          const latest = await readState();
+          return Boolean(latest?.activeIncident?.id === incidentId && latest.activeIncident.bundleCaptured);
+        });
+        if (!alreadyCaptured) {
+          try {
+            const bundle = await generateBundle();
+            actions.push(`Doctor bundle saved: ${bundle.zipPath}`);
+            await withStateLock(async () => {
+              const latest = await readState();
+              if (latest?.activeIncident?.id === incidentId && !latest.activeIncident.bundleCaptured) {
+                latest.activeIncident.bundleCaptured = true;
+                latest.activeIncident.bundlePath = bundle.zipPath;
+                await writeState(latest);
+              }
+            });
+          } catch (err) {
+            actions.push(`Doctor bundle failed: ${err instanceof Error ? err.message : String(err)}`);
+          }
         }
       }
 

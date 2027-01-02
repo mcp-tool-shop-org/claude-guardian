@@ -1,6 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { mkdtemp, mkdir, readdir, rm, writeFile } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { Budget, type BudgetSummary } from '../src/budget.js';
-import { emptyBudget, writeBudget, readBudget, type BudgetData } from '../src/budget-store.js';
+import { emptyBudget, writeBudget, readBudget, withBudgetLock, type BudgetData } from '../src/budget-store.js';
 import { BUDGET_THRESHOLDS } from '../src/defaults.js';
 
 describe('Budget', () => {
@@ -249,5 +252,92 @@ describe('budget-store', () => {
     expect(data.leases).toHaveLength(0);
     expect(data.capSetByRisk).toBeNull();
     expect(data.okSinceAt).toBeNull();
+  });
+
+  describe('isolated atomic write, lockfile, and read hardening', () => {
+    let tempDir: string;
+    let budgetPath: string;
+
+    beforeEach(async () => {
+      tempDir = await mkdtemp(join(tmpdir(), 'guardian-budget-hardening-'));
+      budgetPath = join(tempDir, 'budget.json');
+    });
+
+    afterEach(async () => {
+      await rm(tempDir, { recursive: true, force: true });
+    });
+
+    it('returns null on ENOENT', async () => {
+      expect(await readBudget(budgetPath)).toBeNull();
+    });
+
+    it('surfaces non-ENOENT read errors as BUDGET_READ_FAILED', async () => {
+      await mkdir(budgetPath, { recursive: true });
+      await expect(readBudget(budgetPath)).rejects.toMatchObject({
+        name: 'GuardianError',
+        code: 'BUDGET_READ_FAILED',
+      });
+    });
+
+    it('backs up corrupt budget.json and returns null', async () => {
+      await writeFile(budgetPath, '{not-json', 'utf-8');
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        expect(await readBudget(budgetPath)).toBeNull();
+        const entries = await readdir(tempDir);
+        expect(entries.some(e => e.startsWith('budget.json.corrupt.'))).toBe(true);
+      } finally {
+        errSpy.mockRestore();
+      }
+    });
+
+    it('writeBudget uses unique temp files and wraps write failures as BUDGET_WRITE_FAILED', async () => {
+      await writeBudget(emptyBudget(), budgetPath);
+      const entries = await readdir(tempDir);
+      expect(entries).toEqual(['budget.json']);
+
+      const dirAsFile = join(tempDir, 'as-dir');
+      await mkdir(dirAsFile, { recursive: true });
+      await writeFile(join(dirAsFile, 'keep.txt'), 'x', 'utf-8');
+      await expect(writeBudget(emptyBudget(), dirAsFile)).rejects.toMatchObject({
+        name: 'GuardianError',
+        code: 'BUDGET_WRITE_FAILED',
+      });
+    });
+
+    it('withBudgetLock serializes read-modify-write and recovers from stale lockfile', async () => {
+      await writeBudget(emptyBudget(), budgetPath);
+      await writeFile(
+        `${budgetPath}.lock`,
+        JSON.stringify({ pid: 999999, createdAt: Date.now(), token: 'dead' }),
+        'utf-8',
+      );
+
+      const results = await Promise.all([
+        withBudgetLock(
+          async () => {
+            const b = new Budget((await readBudget(budgetPath)) ?? emptyBudget());
+            const r = b.acquire(3, 60, 'worker-1');
+            await writeBudget(b.getData(), budgetPath);
+            return r;
+          },
+          { isPidAlive: () => false },
+          budgetPath,
+        ),
+        withBudgetLock(
+          async () => {
+            const b = new Budget((await readBudget(budgetPath)) ?? emptyBudget());
+            const r = b.acquire(3, 60, 'worker-2');
+            await writeBudget(b.getData(), budgetPath);
+            return r;
+          },
+          { isPidAlive: () => false },
+          budgetPath,
+        ),
+      ]);
+
+      expect(results[0].granted).toBe(true);
+      expect(results[1].granted).toBe(false);
+    });
   });
 });

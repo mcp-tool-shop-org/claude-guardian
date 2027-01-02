@@ -1,12 +1,30 @@
-import { readFile, writeFile, mkdir, rename, copyFile } from 'fs/promises';
-import { existsSync } from 'fs';
+import { readFile, copyFile } from 'fs/promises';
 import { join } from 'path';
 import { getGuardianDataPath } from './defaults.js';
-import { writeJournalEntry } from './fs-utils.js';
-import { GuardianError, wrapError } from './errors.js';
+import {
+  atomicWriteFile,
+  isProcessAlive,
+  withFileLock,
+  writeJournalEntry,
+  type FileLockOptions,
+} from './fs-utils.js';
+import { wrapError } from './errors.js';
 import type { ClaudeProcess, ActivitySignals, HangRisk } from './process-monitor.js';
 import type { Incident } from './incident.js';
 import type { BudgetSummary } from './budget.js';
+
+/** Maximum tolerated forward clock skew (ms) before a future `updatedAt` is rejected as stale. */
+export const MAX_STATE_FUTURE_SKEW_MS = 5_000;
+
+/** Optional overrides for `readState` (primarily for deterministic testing). */
+export interface ReadStateOptions {
+  /** Override current wall-clock time in ms. */
+  now?: number;
+  /** Override PID liveness probe (defaults to `isProcessAlive`). */
+  isPidAlive?: (pid: number) => boolean;
+  /** Override path to state.json. */
+  statePath?: string;
+}
 
 export type AttentionLevel = 'none' | 'info' | 'warn' | 'critical';
 
@@ -65,59 +83,114 @@ function getStatePath(): string {
 }
 
 /**
- * Async mutex to serialize state file writes.
- * Prevents partial reads when daemon writes overlap with MCP reads.
+ * In-process FIFO queue + cross-process lockfile to serialize state
+ * read-modify-write cycles across daemon and MCP processes.
  */
 let stateLockQueue: Promise<void> = Promise.resolve();
 
-export async function withStateLock<T>(fn: () => Promise<T>): Promise<T> {
+export async function withStateLock<T>(
+  fn: () => Promise<T>,
+  lockOptions?: FileLockOptions,
+  statePath: string = getStatePath(),
+): Promise<T> {
   let release: () => void;
   const next = new Promise<void>(resolve => { release = resolve; });
   const prev = stateLockQueue;
   stateLockQueue = next;
   await prev;
   try {
-    return await fn();
+    return await withFileLock(statePath, fn, lockOptions);
   } finally {
     release!();
   }
 }
 
-/** Write state atomically (write to .tmp, then rename). */
-export async function writeState(state: GuardianState): Promise<void> {
-  const dataDir = getGuardianDataPath();
-  if (!existsSync(dataDir)) {
-    await mkdir(dataDir, { recursive: true });
-  }
-
-  const statePath = getStatePath();
-  const tmpPath = statePath + '.tmp';
+/** Write state atomically using a unique temporary file and rename. */
+export async function writeState(
+  state: GuardianState,
+  statePath: string = getStatePath(),
+): Promise<void> {
   const json = JSON.stringify(state, null, 2);
 
   try {
-    await writeFile(tmpPath, json, 'utf-8');
-    await rename(tmpPath, statePath);
+    await atomicWriteFile(statePath, json);
   } catch (err) {
     throw wrapError(err, 'STATE_WRITE_FAILED', 'Check disk space and permissions on ~/.claude-guardian/');
   }
 }
 
+/** Clamp a future or invalid timestamp string to `now` (ISO). */
+function clampTimestampToNow(iso: string, now: number): string {
+  const ms = new Date(iso).getTime();
+  if (!Number.isFinite(ms) || ms > now) {
+    return new Date(now).toISOString();
+  }
+  return iso;
+}
+
+/**
+ * Harden a parsed state object on read:
+ *  - Rejects far-future/invalid `updatedAt` (clamps to epoch so it is treated as stale)
+ *    and clamps minor forward clock skew to `now`.
+ *  - Clamps future `daemonStartedAt` and `attention.since` to `now`.
+ *  - Detects dead daemon PIDs (`process.kill(pid, 0)`) and marks `daemonRunning = false`.
+ */
+function hardenState(state: GuardianState, options?: ReadStateOptions): GuardianState {
+  const now = options?.now ?? Date.now();
+  const checkAlive = options?.isPidAlive ?? isProcessAlive;
+
+  const updatedMs = new Date(state.updatedAt).getTime();
+  if (!Number.isFinite(updatedMs) || updatedMs > now + MAX_STATE_FUTURE_SKEW_MS) {
+    state.updatedAt = new Date(0).toISOString();
+  } else if (updatedMs > now) {
+    state.updatedAt = new Date(now).toISOString();
+  }
+
+  if (state.daemonStartedAt !== null && typeof state.daemonStartedAt === 'string') {
+    state.daemonStartedAt = clampTimestampToNow(state.daemonStartedAt, now);
+  }
+
+  if (state.attention && typeof state.attention.since === 'string') {
+    state.attention.since = clampTimestampToNow(state.attention.since, now);
+  }
+
+  if (state.daemonRunning) {
+    if (typeof state.daemonPid !== 'number' || !checkAlive(state.daemonPid)) {
+      state.daemonRunning = false;
+      state.daemonPid = null;
+    }
+  }
+
+  return state;
+}
+
 /**
  * Read the current state. Returns null if no state file exists.
+ * Surfaces permission/I/O errors (e.g. EACCES/EPERM) instead of treating them as missing state.
+ * Hardens timestamps and daemon PID liveness on read.
  * If the file exists but is corrupt, backs it up and returns null with a warning.
  */
-export async function readState(): Promise<GuardianState | null> {
-  const statePath = getStatePath();
+export async function readState(options?: ReadStateOptions): Promise<GuardianState | null> {
+  const statePath = options?.statePath ?? getStatePath();
   let content: string;
   try {
     content = await readFile(statePath, 'utf-8');
-  } catch {
-    return null; // File doesn't exist — normal
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT') {
+      return null; // File doesn't exist — normal
+    }
+    throw wrapError(
+      err,
+      'STATE_READ_FAILED',
+      'Check permissions on ~/.claude-guardian/state.json',
+    );
   }
 
   try {
-    return JSON.parse(content) as GuardianState;
-  } catch (parseErr) {
+    const parsed = JSON.parse(content) as GuardianState;
+    return hardenState(parsed, options);
+  } catch {
     // Corrupt state file — back it up and reset
     const backupPath = statePath + '.corrupt.' + Date.now();
     try {
@@ -136,10 +209,28 @@ export async function readState(): Promise<GuardianState | null> {
   }
 }
 
-/** Check if the persisted state is fresh (written within last N seconds). */
-export function isStateFresh(state: GuardianState, maxAgeSeconds: number = 10): boolean {
-  const age = (Date.now() - new Date(state.updatedAt).getTime()) / 1000;
-  return age < maxAgeSeconds;
+/**
+ * Check if the persisted state is fresh (written within last N seconds).
+ * Rejects invalid or future `updatedAt` timestamps and dead daemon PIDs.
+ */
+export function isStateFresh(
+  state: GuardianState,
+  maxAgeSeconds: number = 10,
+  now: number = Date.now(),
+  isPidAlive: (pid: number) => boolean = isProcessAlive,
+): boolean {
+  const updatedMs = new Date(state.updatedAt).getTime();
+  if (!Number.isFinite(updatedMs)) {
+    return false;
+  }
+  const ageMs = now - updatedMs;
+  if (ageMs < 0 || ageMs / 1000 >= maxAgeSeconds) {
+    return false;
+  }
+  if (state.daemonRunning && (typeof state.daemonPid !== 'number' || !isPidAlive(state.daemonPid))) {
+    return false;
+  }
+  return true;
 }
 
 /** Create an empty/default state. */

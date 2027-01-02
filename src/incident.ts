@@ -17,11 +17,22 @@ export interface Incident {
   bundlePath: string | null;
 }
 
+/** Build a stable signature for deduplicating identical incident diagnostic bundles. */
+export function buildIncidentSignature(reason: string, pids: number[]): string {
+  const normalizedReason = reason.trim().toLowerCase();
+  const normalizedPids = [...new Set(pids.filter(p => Number.isInteger(p) && p > 0))]
+    .sort((a, b) => a - b)
+    .join(',');
+  return `${normalizedReason}|${normalizedPids}`;
+}
+
 /** Mutable incident tracker — one per daemon. */
 export class IncidentTracker {
   private active: Incident | null = null;
   /** Per-PID bundle timestamps for rate limiting. */
   private lastBundleAtByPid: Map<number, number> = new Map();
+  /** Per-signature bundle timestamps to avoid repeating identical bundles (including empty-PID incidents). */
+  private lastBundleAtBySignature: Map<string, number> = new Map();
 
   /** Get the current active incident (or null). */
   getActive(): Incident | null {
@@ -73,16 +84,16 @@ export class IncidentTracker {
 
   /**
    * Check if we should capture a bundle for the current incident.
-   * Returns true only once per incident, with per-PID rate limiting.
+   * Returns true only once per incident, with per-PID and per-signature rate limiting.
    */
-  shouldCaptureBundle(pids: number[]): boolean {
+  shouldCaptureBundle(pids: number[], now: number = Date.now()): boolean {
     if (!this.active) return false;
     if (this.active.peakLevel !== 'critical') return false;
     if (this.active.bundleCaptured) return false;
 
-    // Per-PID rate limit
-    const now = Date.now();
     const cooldown = THRESHOLDS.bundleCooldownSeconds * 1000;
+
+    // Per-PID rate limit
     for (const pid of pids) {
       const last = this.lastBundleAtByPid.get(pid) ?? 0;
       if (now - last < cooldown) {
@@ -90,16 +101,24 @@ export class IncidentTracker {
       }
     }
 
+    // Signature rate limit (dedups identical recurring incidents, including pids=[])
+    const signature = buildIncidentSignature(this.active.reason, pids);
+    const lastBySig = this.lastBundleAtBySignature.get(signature) ?? 0;
+    if (now - lastBySig < cooldown) {
+      return false;
+    }
+
     return true;
   }
 
   /** Mark the current incident's bundle as captured. */
-  markBundleCaptured(bundlePath: string, pids: number[]): void {
+  markBundleCaptured(bundlePath: string, pids: number[], now: number = Date.now()): void {
     if (this.active) {
       this.active.bundleCaptured = true;
       this.active.bundlePath = bundlePath;
+      const signature = buildIncidentSignature(this.active.reason, pids);
+      this.lastBundleAtBySignature.set(signature, now);
     }
-    const now = Date.now();
     for (const pid of pids) {
       this.lastBundleAtByPid.set(pid, now);
     }

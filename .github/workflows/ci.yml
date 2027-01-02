@@ -101,11 +101,17 @@ jobs:
   build:
     name: build
     needs: [build-matrix]
+    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - run: echo "All OS matrix builds passed"
+      - name: Enforce matrix result
+        run: |
+          if [ "${{ needs.build-matrix.result }}" != "success" ]; then
+            echo "build-matrix result: ${{ needs.build-matrix.result }}" >&2
+            exit 1
+          fi
 
   codecov:
     # Uploads what the test job saved, from a job of its own, so the OIDC

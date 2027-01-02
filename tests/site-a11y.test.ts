@@ -85,6 +85,11 @@ describe('site accessibility & theme regressions (WCAG 2.2 AA)', () => {
     expect(css).toContain('button[data-site-theme-copy]');
     expect(css).toMatch(/header\s+nav\s+a,\s*footer\s+a\s*\{[^}]*display:\s*inline-flex/s);
 
+    // Focused skip link clears header site title (SC 2.5.8)
+    expect(css).toContain("body > a[href^='#']:focus");
+    expect(css).toContain('position: static !important');
+    expect(css).toContain('min-height: 44px');
+
     // 320px reflow guards
     expect(css).toContain('min-width: 0');
     expect(css).toContain('max-width: 100%');
@@ -116,6 +121,8 @@ describe('site accessibility & theme regressions (WCAG 2.2 AA)', () => {
     }
     expect(contrastRatio(dark['--sl-color-text-accent'], dark['--sl-color-accent-low'])).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(dark['--sl-color-text-invert'], dark['--sl-color-bg-accent'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(dark['--sl-color-gray-5'], dark['--sl-color-bg'])).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(dark['--sl-color-gray-5'], dark['--sl-color-gray-6'])).toBeGreaterThanOrEqual(3);
 
     // Light theme contrast
     for (const fg of [
@@ -138,10 +145,18 @@ describe('site accessibility & theme regressions (WCAG 2.2 AA)', () => {
     expect(contrastRatio(light['--sl-color-gray-5'], light['--sl-color-bg'])).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(light['--sl-color-gray-5'], light['--sl-color-bg-nav'])).toBeGreaterThanOrEqual(3);
 
-    // Search modal button border >= 3:1 in both themes
+    // Search modal button & interactive Starlight control borders >= 3:1 in both themes (SC 1.4.11)
     expect(css).toMatch(/button\[data-open-modal\]\s*\{[^}]*border-color:\s*#71717a/s);
+    expect(css).toContain('mobile-starlight-toc summary');
+    expect(css).toContain('.pagination-links a');
+    expect(css).toContain('site-search input');
     expect(contrastRatio('#71717a', '#09090b')).toBeGreaterThanOrEqual(3);
     expect(contrastRatio('#71717a', '#ffffff')).toBeGreaterThanOrEqual(3);
+
+    // Focused Starlight skip link clears fixed header site title (SC 2.5.8)
+    expect(css).toContain('.sl-skip-link:focus');
+    expect(css).toContain('var(--sl-nav-height');
+    expect(css).toContain('min-height: 44px');
 
     // Light-mode linked inline code >= 4.5:1 (SC 1.4.3)
     expect(contrastRatio(light['--sl-color-accent-high'], light['--sl-color-bg-inline-code'])).toBeGreaterThanOrEqual(4.5);

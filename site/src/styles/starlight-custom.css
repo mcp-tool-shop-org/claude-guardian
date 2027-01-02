@@ -11,7 +11,7 @@
   --sl-color-hairline-light: #27272a;
   --sl-color-hairline: #27272a;
   --sl-color-gray-6: #18181b;
-  --sl-color-gray-5: #27272a;
+  --sl-color-gray-5: #71717a;
   --sl-color-gray-4: #71717a;
   --sl-color-gray-3: #a1a1aa;
   --sl-color-gray-2: #d4d4d8;
@@ -66,11 +66,36 @@ site-search button[data-open-modal] > kbd {
   display: none !important;
 }
 
-/* Ensure interactive search button border clears 3:1 non-text contrast in both themes */
+/* Ensure interactive Starlight controls clear 3:1 non-text contrast (WCAG 2.2 SC 1.4.11) in both themes */
+button[data-open-modal],
+starlight-menu-button button,
+mobile-starlight-toc summary,
+.pagination-links a,
+site-search input,
+starlight-theme-select select {
+  border-color: var(--sl-color-gray-5);
+}
+
 @media (min-width: 50rem) {
   button[data-open-modal] {
     border-color: #71717a;
   }
+}
+
+/* WCAG 2.2 SC 2.5.8: position focused Starlight skip link below the fixed header so it never obscures the site title */
+.sl-skip-link:focus,
+.sl-skip-link:focus-visible,
+a[href='#_top']:focus,
+a[href='#_top']:focus-visible {
+  position: fixed;
+  inset-block-start: calc(var(--sl-nav-height, 4rem) + 0.5rem);
+  inset-inline-start: 1rem;
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 1rem;
 }
 
 /* WCAG 2.2 SC 2.1.1 / 1.4.10: keyboard-focusable horizontal scroll for handbook tables */

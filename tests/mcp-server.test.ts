@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { createMcpServer, formatBanner } from '../src/mcp-server.js';
+import { createMcpServer, formatBanner, throwIfAborted } from '../src/mcp-server.js';
+import { GuardianError } from '../src/errors.js';
 import { emptyState } from '../src/state.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -242,19 +243,54 @@ describe('MCP Server', () => {
       }
     });
 
-    it('guardian_preview_ready reports timeout on closed port', { timeout: 15000 }, async () => {
+    it('guardian_preview_ready reports timeout with isError: true on closed port', { timeout: 15000 }, async () => {
       const { client, server } = await setupClientServer();
 
       const result = await client.callTool({
         name: 'guardian_preview_ready',
-        arguments: { port: 19998, timeoutMs: 2000 },
+        arguments: { port: 19998, timeoutMs: 1000 },
       });
 
+      expect(result.isError).toBe(true);
       const text = (result.content as Array<{ type: string; text: string }>)[0].text;
       expect(text).toContain('did not respond');
       expect(text).toContain('preview_logs');
 
       await server.close();
+    });
+
+    it('throwIfAborted throws structured CANCELLED GuardianError when aborted', () => {
+      expect(() => throwIfAborted(undefined)).not.toThrow();
+      const ctrl = new AbortController();
+      expect(() => throwIfAborted(ctrl.signal)).not.toThrow();
+      ctrl.abort();
+      try {
+        throwIfAborted(ctrl.signal);
+        expect.unreachable('Expected throwIfAborted to throw');
+      } catch (err) {
+        expect(err).toBeInstanceOf(GuardianError);
+        expect((err as GuardianError).code).toBe('CANCELLED');
+      }
+    });
+
+    it('guardian_preview_ready cancels promptly when AbortSignal aborts', { timeout: 10000 }, async () => {
+      const { client, server } = await setupClientServer();
+      const ctrl = new AbortController();
+      const start = Date.now();
+      setTimeout(() => ctrl.abort(), 150);
+
+      try {
+        await expect(
+          client.callTool(
+            { name: 'guardian_preview_ready', arguments: { port: 19998, timeoutMs: 30000 } },
+            undefined,
+            { signal: ctrl.signal },
+          ),
+        ).rejects.toThrow();
+        expect(Date.now() - start).toBeLessThan(3000);
+      } finally {
+        await server.close();
+      }
     });
 
     it('guardian_preview_recover returns skip guidance for non-web project', { timeout: 15000 }, async () => {

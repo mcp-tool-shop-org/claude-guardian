@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { writeFile, mkdir, rm } from 'fs/promises';
-import { join } from 'path';
+import { writeFile, mkdir, rm, mkdtemp, stat, readFile } from 'fs/promises';
+import { join, resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
 import { tmpdir } from 'os';
-import { withBudgetLock } from '../src/budget-store.js';
-import { Budget } from '../src/budget.js';
-import { emptyBudget } from '../src/budget-store.js';
+import { withBudgetLock, emptyBudget, writeBudget, readBudget } from '../src/budget-store.js';
+import { Budget, budgetDataEqual } from '../src/budget.js';
+import { syncBudgetForPoll } from '../src/watch-daemon.js';
 import { IncidentTracker } from '../src/incident.js';
 import { tailFile } from '../src/fs-utils.js';
 import { findClaudeProcesses, checkActivitySignals } from '../src/process-monitor.js';
@@ -234,6 +235,128 @@ describe('watch-daemon concerns', () => {
     // Cleanup
     it('cleanup test dir', async () => {
       await rm(testDir, { recursive: true, force: true });
+    });
+  });
+
+  describe('syncBudgetForPoll no-op skip & budgetDataEqual', () => {
+    it('detects identical vs mutated budget snapshots accurately', () => {
+      const a = emptyBudget();
+      const b = new Budget(a).getData();
+      expect(budgetDataEqual(a, b)).toBe(true);
+
+      const withCapDiff = { ...b, currentCap: 2 };
+      expect(budgetDataEqual(a, withCapDiff)).toBe(false);
+
+      const budget = new Budget(a);
+      budget.acquire(1, 60, 'work');
+      const c = budget.getData();
+      expect(budgetDataEqual(a, c)).toBe(false);
+      expect(budgetDataEqual(c, new Budget(c).getData())).toBe(true);
+
+      const mutatedLease = { ...c, leases: [{ ...c.leases[0], reason: 'other' }] };
+      expect(budgetDataEqual(c, mutatedLease)).toBe(false);
+    });
+
+    it('initializes missing budget.json once and skips disk writes on unchanged polls', async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'guardian-budget-sync-'));
+      const budgetPath = join(dir, 'budget.json');
+      try {
+        const t0 = 1_700_000_000_000;
+        // 1. Cold start: file does not exist -> writes once
+        const first = await syncBudgetForPoll('ok', t0, budgetPath);
+        expect(first.written).toBe(true);
+        expect(first.capChanged).toBe(false);
+        expect(first.expired).toEqual([]);
+
+        const statAfterFirst = await stat(budgetPath);
+
+        // 2. Steady-state ok poll -> no write, mtime unchanged
+        const second = await syncBudgetForPoll('ok', t0 + 2000, budgetPath);
+        expect(second.written).toBe(false);
+        expect(second.capChanged).toBe(false);
+        const statAfterSecond = await stat(budgetPath);
+        expect(statAfterSecond.mtimeMs).toBe(statAfterFirst.mtimeMs);
+
+        // 3. Risk escalates to warn -> cap changes 4 -> 2, writes once
+        const warn1 = await syncBudgetForPoll('warn', t0 + 4000, budgetPath);
+        expect(warn1.written).toBe(true);
+        expect(warn1.capChanged).toBe(true);
+        expect(warn1.budget.currentCap).toBe(2);
+
+        // 4. Steady-state warn poll -> no write
+        const warn2 = await syncBudgetForPoll('warn', t0 + 6000, budgetPath);
+        expect(warn2.written).toBe(false);
+        expect(warn2.capChanged).toBe(false);
+
+        // 5. Risk returns to ok (starts hysteresis timer) -> okSinceAt mutates, writes once
+        const okStart = await syncBudgetForPoll('ok', t0 + 8000, budgetPath);
+        expect(okStart.written).toBe(true);
+        expect(okStart.capChanged).toBe(false);
+        expect(okStart.budget.currentCap).toBe(2);
+
+        // 6. Mid-hysteresis ok poll -> no write
+        const okMid = await syncBudgetForPoll('ok', t0 + 20_000, budgetPath);
+        expect(okMid.written).toBe(false);
+        expect(okMid.capChanged).toBe(false);
+
+        // 7. Post-hysteresis ok poll -> restores base cap 4, writes once
+        const okRestored = await syncBudgetForPoll('ok', t0 + 70_000, budgetPath);
+        expect(okRestored.written).toBe(true);
+        expect(okRestored.capChanged).toBe(true);
+        expect(okRestored.budget.currentCap).toBe(4);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('writes budget.json when an active lease expires', async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'guardian-budget-exp-'));
+      const budgetPath = join(dir, 'budget.json');
+      try {
+        const base = emptyBudget();
+        base.okSinceAt = new Date(1_700_000_000_000).toISOString();
+        base.leases.push({
+          id: '11111111-2222-3333-4444-555555555555',
+          slots: 1,
+          reason: 'short-job',
+          grantedAt: new Date(1_700_000_000_000).toISOString(),
+          expiresAt: new Date(1_700_000_005_000).toISOString(),
+        });
+        await writeBudget(base, budgetPath);
+
+        // Before expiry: no write
+        const before = await syncBudgetForPoll('ok', 1_700_000_002_000, budgetPath);
+        expect(before.written).toBe(false);
+        expect(before.expired).toEqual([]);
+
+        // After expiry: lease expired and persisted
+        const after = await syncBudgetForPoll('ok', 1_700_000_010_000, budgetPath);
+        expect(after.written).toBe(true);
+        expect(after.expired).toHaveLength(1);
+        expect(after.expired[0].id).toBe('11111111-2222-3333-4444-555555555555');
+
+        const persisted = await readBudget(budgetPath);
+        expect(persisted?.leases).toHaveLength(0);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+  });
+
+  describe('workflow concurrency & fail-closed guards', () => {
+    const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+    it('scopes ci.yml cancel-in-progress to pull_request and preserves fail-closed build aggregator', async () => {
+      const ciYml = await readFile(join(repoRoot, '.github/workflows/ci.yml'), 'utf-8');
+      expect(ciYml).toContain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}");
+      expect(ciYml).not.toMatch(/cancel-in-progress:\s*true/);
+      expect(ciYml).toContain('if: ${{ always() && !cancelled() }}');
+    });
+
+    it('scopes pages.yml cancel-in-progress to pull_request so main deploys are never cancelled', async () => {
+      const pagesYml = await readFile(join(repoRoot, '.github/workflows/pages.yml'), 'utf-8');
+      expect(pagesYml).toContain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}");
+      expect(pagesYml).not.toMatch(/cancel-in-progress:\s*true/);
     });
   });
 });

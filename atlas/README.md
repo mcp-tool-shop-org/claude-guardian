@@ -1,15 +1,16 @@
 # claude-guardian: how it works
 
-Mapped at 2027-01-02 from commit 79c4d91 by Atlas 1.28.0.
+Mapped at 2027-01-02 from commit 6b8d995 by Atlas 1.28.0.
 
 ## What this is
 
 7 parts, mostly Markdown (76 files); code in TypeScript (47), Astro (3), CSS (2) and JavaScript (1). Work enters through 6 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run claude-guardian.
 
-## What changed since 2027-01-02 (30af450)
+## What changed since 2027-01-02 (79c4d91)
 
-- Dependency Review (.github/workflows/dependency-review.yml) is no longer a door.
-- 1 file removed, across 1 part.
+- .github/workflows/ci.yml is now read by tests/watch-daemon.test.ts.
+- .github/workflows/pages.yml is now read by tests/watch-daemon.test.ts.
+- 17 files changed content, across 4 parts.
 
 ## What comes in
 
@@ -82,7 +83,7 @@ Read those in order to follow one pull request end to end.
 
 - 1 import could not be resolved: `src/mcp-server.ts` imports `zod`, which is not declared.
 - 3 writes and 1 read use paths built at run time and are not named here.
-- 14 writes and 26 reads go to a path their caller passes, not to this repository.
+- 14 writes and 29 reads go to a path their caller passes, not to this repository.
 - 6 writes and 9 reads go to the home directory (.claude-guardian/ and .claude/), not to this repository.
 - 2 writes and 2 reads go to the home directory (.claude-guardian/ and .claude/) or a path their caller passes, not to this repository.
 - 1 read goes to the directory the command is run in (package.json), not to this repository.

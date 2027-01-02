@@ -18,6 +18,7 @@ export type GuardianErrorCode =
   | 'DISK_CHECK_FAILED'
   | 'PORT_PROBE_FAILED'
   | 'PROJECT_CLASSIFY_FAILED'
+  | 'CANCELLED'
   | 'UNKNOWN';
 
 export class GuardianError extends Error {

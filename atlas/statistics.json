@@ -129,13 +129,8 @@
       },
       {
         "commits": 17,
-        "lines": 346,
+        "lines": 367,
         "path": ".github/workflows/ci.yml"
-      },
-      {
-        "commits": 1,
-        "lines": 73,
-        "path": ".github/workflows/dependency-review.yml"
       },
       {
         "commits": 3,
@@ -214,7 +209,7 @@
       },
       {
         "commits": 10,
-        "lines": 374,
+        "lines": 367,
         "path": "atlas/README.md"
       },
       {
@@ -224,17 +219,17 @@
       },
       {
         "commits": 10,
-        "lines": 1327,
+        "lines": 1309,
         "path": "atlas/page.json"
       },
       {
         "commits": 10,
-        "lines": 2564,
+        "lines": 2616,
         "path": "atlas/statistics.json"
       },
       {
         "commits": 10,
-        "lines": 8607,
+        "lines": 8539,
         "path": "atlas/structure.json"
       },
       {
@@ -319,7 +314,7 @@
       },
       {
         "commits": 4,
-        "lines": 689,
+        "lines": 705,
         "path": "src/fs-utils.ts"
       },
       {
@@ -429,7 +424,7 @@
       },
       {
         "commits": 1,
-        "lines": 77,
+        "lines": 100,
         "path": "tests/state-permissions.test.ts"
       },
       {
@@ -463,9 +458,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2027-01-02T04:07:46.057Z",
+  "generatedAt": "2027-01-02T06:05:15.174Z",
   "generatedFrom": {
-    "commit": "79c4d9186e2e8b0948ec6e5d8cb82916d06e2849"
+    "commit": "6b8d99568c2163bae8fc5ccb980998c78d8e953c"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -550,7 +545,7 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2027-01-01T23:03:57-05:00",
+    "headDate": "2027-01-01T23:20:44-05:00",
     "inScopeFiles": 149,
     "pinnedStart": null,
     "priorFloor": "fallen",
@@ -559,7 +554,7 @@
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-07-06T04:03:57.000Z",
+    "since": "2026-07-06T04:20:44.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

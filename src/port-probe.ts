@@ -14,6 +14,8 @@ export interface PortProbeOptions {
   timeoutMs?: number;
   /** If set, performs an HTTP GET after TCP connects and checks for 2xx. */
   httpPath?: string;
+  /** Optional AbortSignal to cancel the probe early. */
+  signal?: AbortSignal;
 }
 
 export interface PortProbeResult {
@@ -21,6 +23,7 @@ export interface PortProbeResult {
   elapsedMs: number;
   attempts: number;
   httpStatus?: number;
+  aborted?: boolean;
   error?: string;
 }
 
@@ -34,100 +37,224 @@ export const PROBE_DEFAULTS = {
 
 /**
  * Probe a TCP port with optional HTTP readiness check.
- * Resolves when the port responds or when the timeout expires. Never throws.
+ * Retries transient TCP and non-2xx HTTP responses until the port is ready,
+ * the timeout expires, or the optional AbortSignal is aborted. Never throws.
  */
 export async function probePort(options: PortProbeOptions): Promise<PortProbeResult> {
   const host = options.host ?? PROBE_DEFAULTS.host;
-  const intervalMs = options.intervalMs ?? PROBE_DEFAULTS.intervalMs;
-  const timeoutMs = options.timeoutMs ?? PROBE_DEFAULTS.timeoutMs;
+  const intervalMs = Math.max(1, options.intervalMs ?? PROBE_DEFAULTS.intervalMs);
+  const timeoutMs = Math.max(1, options.timeoutMs ?? PROBE_DEFAULTS.timeoutMs);
+  const signal = options.signal;
   const startTime = Date.now();
   let attempts = 0;
+  let lastHttpStatus: number | undefined;
+  let lastHttpError: string | undefined;
 
-  while (Date.now() - startTime < timeoutMs) {
+  if (signal?.aborted) {
+    return {
+      reachable: false,
+      elapsedMs: 0,
+      attempts: 0,
+      aborted: true,
+      error: 'Probe cancelled',
+    };
+  }
+
+  while (true) {
+    const remainingBeforeAttempt = timeoutMs - (Date.now() - startTime);
+    if (remainingBeforeAttempt <= 0) break;
+    if (signal?.aborted) {
+      return {
+        reachable: false,
+        elapsedMs: Date.now() - startTime,
+        attempts,
+        httpStatus: lastHttpStatus,
+        aborted: true,
+        error: 'Probe cancelled',
+      };
+    }
+
     attempts++;
-    const tcpOk = await tcpCheck(host, options.port, Math.min(intervalMs, timeoutMs - (Date.now() - startTime)));
+    const tcpTimeout = Math.max(1, Math.min(intervalMs, remainingBeforeAttempt));
+    const tcpOk = await tcpCheck(host, options.port, tcpTimeout, signal);
+
+    if (signal?.aborted) {
+      return {
+        reachable: false,
+        elapsedMs: Date.now() - startTime,
+        attempts,
+        httpStatus: lastHttpStatus,
+        aborted: true,
+        error: 'Probe cancelled',
+      };
+    }
+
     if (tcpOk) {
-      // TCP connected — optionally verify HTTP
-      if (options.httpPath) {
-        const httpResult = await httpCheck(host, options.port, options.httpPath);
+      if (!options.httpPath) {
+        return { reachable: true, elapsedMs: Date.now() - startTime, attempts };
+      }
+
+      const remainingForHttp = timeoutMs - (Date.now() - startTime);
+      if (remainingForHttp <= 0) break;
+
+      const httpResult = await httpCheck(
+        host,
+        options.port,
+        options.httpPath,
+        Math.max(1, remainingForHttp),
+        signal,
+      );
+
+      if (signal?.aborted) {
         return {
-          reachable: httpResult.ok,
+          reachable: false,
+          elapsedMs: Date.now() - startTime,
+          attempts,
+          httpStatus: httpResult.status ?? lastHttpStatus,
+          aborted: true,
+          error: 'Probe cancelled',
+        };
+      }
+
+      if (httpResult.ok) {
+        return {
+          reachable: true,
           elapsedMs: Date.now() - startTime,
           attempts,
           httpStatus: httpResult.status,
-          error: httpResult.ok ? undefined : `HTTP ${httpResult.status ?? 'error'}: ${httpResult.error ?? 'non-2xx'}`,
         };
       }
-      return { reachable: true, elapsedMs: Date.now() - startTime, attempts };
+
+      lastHttpStatus = httpResult.status;
+      lastHttpError = httpResult.error;
     }
-    // Wait before next attempt (unless we'd exceed timeout)
+
+    // Wait before next attempt, always sleeping up to remaining time to prevent tight socket spinning.
     const remaining = timeoutMs - (Date.now() - startTime);
-    if (remaining > intervalMs) {
-      await sleep(intervalMs);
-    }
+    if (remaining <= 0) break;
+    await sleep(Math.min(intervalMs, remaining), signal);
   }
+
+  if (signal?.aborted) {
+    return {
+      reachable: false,
+      elapsedMs: Date.now() - startTime,
+      attempts,
+      httpStatus: lastHttpStatus,
+      aborted: true,
+      error: 'Probe cancelled',
+    };
+  }
+
+  const httpDetail = lastHttpStatus !== undefined
+    ? `; last HTTP ${lastHttpStatus}: ${lastHttpError ?? 'non-2xx'}`
+    : lastHttpError
+      ? `; last HTTP error: ${lastHttpError}`
+      : '';
 
   return {
     reachable: false,
     elapsedMs: Date.now() - startTime,
     attempts,
-    error: `Timeout after ${timeoutMs}ms (${attempts} attempts)`,
+    httpStatus: lastHttpStatus,
+    error: `Timeout after ${timeoutMs}ms (${attempts} attempts)${httpDetail}`,
   };
 }
 
 /** Quick TCP-only check: can we connect to host:port? */
-function tcpCheck(host: string, port: number, timeoutMs: number): Promise<boolean> {
+function tcpCheck(
+  host: string,
+  port: number,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
+
   return new Promise((resolve) => {
+    let settled = false;
     const socket = createConnection({ host, port });
-    const timer = setTimeout(() => {
-      socket.destroy();
-      resolve(false);
-    }, timeoutMs);
 
-    socket.on('connect', () => {
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
       socket.destroy();
-      resolve(true);
-    });
+      resolve(ok);
+    };
 
-    socket.on('error', () => {
-      clearTimeout(timer);
-      socket.destroy();
-      resolve(false);
-    });
+    const onAbort = () => finish(false);
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    const timer = setTimeout(() => finish(false), timeoutMs);
+
+    socket.on('connect', () => finish(true));
+    socket.on('error', () => finish(false));
   });
 }
 
-/** HTTP GET check: does the server respond with 2xx on the given path? */
+/** HTTP GET check: does the server respond with 2xx on the given path within timeoutMs? */
 function httpCheck(
-  host: string, port: number, path: string,
+  host: string,
+  port: number,
+  path: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<{ ok: boolean; status?: number; error?: string }> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      resolve({ ok: false, error: 'HTTP check timed out' });
-    }, 5000);
+  if (signal?.aborted) return Promise.resolve({ ok: false, error: 'Probe cancelled' });
 
-    const req = httpGet({ host, port, path, timeout: 5000 }, (res) => {
+  return new Promise((resolve) => {
+    let settled = false;
+    let req: ReturnType<typeof httpGet> | undefined;
+
+    const finish = (result: { ok: boolean; status?: number; error?: string }) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      resolve(result);
+    };
+
+    const onAbort = () => {
+      req?.destroy();
+      finish({ ok: false, error: 'Probe cancelled' });
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    const timer = setTimeout(() => {
+      req?.destroy();
+      finish({ ok: false, error: 'HTTP check timed out' });
+    }, timeoutMs);
+
+    req = httpGet({ host, port, path, timeout: timeoutMs }, (res) => {
       // Drain the response body to prevent memory leaks
       res.resume();
       const status = res.statusCode ?? 0;
-      resolve({ ok: status >= 200 && status < 300, status });
+      finish({ ok: status >= 200 && status < 300, status });
     });
 
     req.on('error', (err) => {
-      clearTimeout(timer);
-      resolve({ ok: false, error: err.message });
+      finish({ ok: false, error: err.message });
     });
 
     req.on('timeout', () => {
-      clearTimeout(timer);
-      req.destroy();
-      resolve({ ok: false, error: 'HTTP request timed out' });
+      req?.destroy();
+      finish({ ok: false, error: 'HTTP request timed out' });
     });
   });
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }

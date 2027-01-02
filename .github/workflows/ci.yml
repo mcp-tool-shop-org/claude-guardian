@@ -36,7 +36,7 @@ concurrency:
 permissions: {}
 
 jobs:
-  build:
+  build-matrix:
     strategy:
       fail-fast: false
       matrix:
@@ -98,6 +98,15 @@ jobs:
           retention-days: 3
           overwrite: true
 
+  build:
+    name: build
+    needs: [build-matrix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: echo "All OS matrix builds passed"
+
   codecov:
     # Uploads what the test job saved, from a job of its own, so the OIDC
     # token that signs in to Codecov never exists beside the install and the
@@ -107,8 +116,8 @@ jobs:
     # included, so failing tests still reach Codecov, and only on the events
     # that collect coverage. A run the concurrency group cancels uploads
     # nothing, and each run reads only its own artifacts.
-    needs: build
-    if: ${{ !cancelled() && needs.build.result != 'cancelled' && needs.build.result != 'skipped' && (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
+    needs: build-matrix
+    if: ${{ !cancelled() && needs.build-matrix.result != 'cancelled' && needs.build-matrix.result != 'skipped' && (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

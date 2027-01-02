@@ -26,6 +26,19 @@
     display: inline-flex;
     align-items: center;
   }
+
+  /* WCAG 2.2 SC 2.5.8: keep focused skip link clear of the header site title */
+  body > a[href^='#']:focus,
+  body > a[href^='#']:focus-visible {
+    position: static !important;
+    display: inline-flex !important;
+    align-items: center;
+    margin: 0.5rem 1rem;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.5rem 1rem;
+    z-index: 100;
+  }
 }
 
 /* WCAG 2.2 SC 1.4.10 Reflow (320px/375px) & overflow guards */

@@ -628,6 +628,397 @@ export async function cleanStaleSessions(
   return actions;
 }
 
+/** Lightweight summary returned by incremental watch-daemon log polling. */
+export interface LogActivitySummary {
+  claudePath: string;
+  exists: boolean;
+  totalBytes: number;
+  mostRecentMtimeMs: number;
+  /** True when this poll performed a full tree scan rather than an incremental refresh. */
+  fullScan: boolean;
+  /** Number of filesystem stat calls performed during this poll (diagnostics/tests). */
+  statCount: number;
+}
+
+export interface LogActivityTrackerOptions {
+  /** How often to run a full tree reconcile even if directory mtimes did not change (default: 60s). */
+  fullScanIntervalMs?: number;
+  /** Files modified within this window are tracked as active and re-stat'd on fast polls (default: 10m). */
+  activeWindowMs?: number;
+  /** Bounded filesystem concurrency for full/project rescans. */
+  concurrency?: number;
+}
+
+interface TrackedFile {
+  size: number;
+  mtimeMs: number;
+  projectDir: string | null;
+}
+
+/**
+ * Incremental log activity tracker for steady-state watch daemon polling.
+ *
+ * Avoids traversing all historical log files and building full file/session maps
+ * every 2 seconds:
+ * - Full scans run on cold start, when the root projects directory mtime changes,
+ *   after `invalidate()`, or every `fullScanIntervalMs` (default 60s) as a reconcile.
+ * - Between full scans, polls only re-stat recently active files and check top-level
+ *   project directory mtimes, rescanning an individual project dir only if its mtime changed.
+ */
+export class LogActivityTracker {
+  private readonly fullScanIntervalMs: number;
+  private readonly activeWindowMs: number;
+  private readonly concurrency: number;
+
+  private trackedPath: string | null = null;
+  private lastFullScanMs = 0;
+  private rootMtimeMs = 0;
+  private totalBytes = 0;
+  private mostRecentMtimeMs = 0;
+  private projectDirMtimes = new Map<string, number>();
+  private projectDirBytes = new Map<string, number>();
+  private activeFiles = new Map<string, TrackedFile>();
+
+  constructor(opts: LogActivityTrackerOptions = {}) {
+    this.fullScanIntervalMs = opts.fullScanIntervalMs ?? 60_000;
+    this.activeWindowMs = opts.activeWindowMs ?? 10 * 60_000;
+    this.concurrency = opts.concurrency ?? DEFAULT_FS_CONCURRENCY;
+  }
+
+  /** Force the next poll to run a full scan (e.g. after auto-fix). */
+  invalidate(): void {
+    this.lastFullScanMs = 0;
+  }
+
+  /** Reset all cached state (e.g. when directory disappears or path changes). */
+  private reset(): void {
+    this.lastFullScanMs = 0;
+    this.rootMtimeMs = 0;
+    this.totalBytes = 0;
+    this.mostRecentMtimeMs = 0;
+    this.projectDirMtimes.clear();
+    this.projectDirBytes.clear();
+    this.activeFiles.clear();
+  }
+
+  /** Poll log totals and latest modification time with minimal I/O. */
+  async poll(
+    claudePath: string = getClaudeProjectsPath(),
+    nowMs: number = Date.now(),
+  ): Promise<LogActivitySummary> {
+    if (this.trackedPath !== claudePath) {
+      this.trackedPath = claudePath;
+      this.reset();
+    }
+
+    let statCount = 0;
+    let rootStat;
+    try {
+      statCount++;
+      rootStat = await stat(claudePath);
+    } catch {
+      this.reset();
+      return {
+        claudePath,
+        exists: false,
+        totalBytes: 0,
+        mostRecentMtimeMs: 0,
+        fullScan: false,
+        statCount,
+      };
+    }
+
+    const needsFullScan =
+      this.lastFullScanMs === 0 ||
+      nowMs - this.lastFullScanMs >= this.fullScanIntervalMs ||
+      rootStat.mtimeMs !== this.rootMtimeMs;
+
+    if (needsFullScan) {
+      const scanStats = await this.runFullScan(claudePath, rootStat.mtimeMs, nowMs);
+      return {
+        claudePath,
+        exists: true,
+        totalBytes: this.totalBytes,
+        mostRecentMtimeMs: this.mostRecentMtimeMs,
+        fullScan: true,
+        statCount: statCount + scanStats,
+      };
+    }
+
+    const incStats = await this.runIncrementalPoll(nowMs);
+    return {
+      claudePath,
+      exists: true,
+      totalBytes: Math.max(0, this.totalBytes),
+      mostRecentMtimeMs: this.mostRecentMtimeMs,
+      fullScan: false,
+      statCount: statCount + incStats,
+    };
+  }
+
+  private async runFullScan(
+    claudePath: string,
+    rootMtimeMs: number,
+    nowMs: number,
+  ): Promise<number> {
+    const limit = createFsLimiter(this.concurrency);
+    const activeCutoff = nowMs - this.activeWindowMs;
+
+    let totalBytes = 0;
+    let mostRecentMtimeMs = 0;
+    let statCount = 0;
+    const projectDirMtimes = new Map<string, number>();
+    const projectDirBytes = new Map<string, number>();
+    const activeFiles = new Map<string, TrackedFile>();
+
+    const walkDir = async (dir: string, projectDir: string | null): Promise<number> => {
+      let entries;
+      try {
+        entries = await limit(() => readdir(dir, { withFileTypes: true }));
+      } catch {
+        return 0;
+      }
+
+      let dirBytes = 0;
+      const tasks: Promise<void>[] = [];
+      for (const entry of entries) {
+        const fullPath = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          tasks.push(
+            walkDir(fullPath, projectDir).then(subBytes => {
+              dirBytes += subBytes;
+            }),
+          );
+        } else {
+          tasks.push(
+            limit(() => {
+              statCount++;
+              return stat(fullPath);
+            })
+              .then(s => {
+                dirBytes += s.size;
+                totalBytes += s.size;
+                if (s.mtimeMs > mostRecentMtimeMs) {
+                  mostRecentMtimeMs = s.mtimeMs;
+                }
+                if (s.mtimeMs >= activeCutoff) {
+                  activeFiles.set(fullPath, { size: s.size, mtimeMs: s.mtimeMs, projectDir });
+                }
+              })
+              .catch(() => {
+                // file disappeared between readdir and stat
+              }),
+          );
+        }
+      }
+      await Promise.all(tasks);
+      return dirBytes;
+    };
+
+    let topEntries;
+    try {
+      topEntries = await limit(() => readdir(claudePath, { withFileTypes: true }));
+    } catch {
+      this.reset();
+      return statCount;
+    }
+
+    const tasks: Promise<void>[] = [];
+    for (const entry of topEntries) {
+      const fullPath = join(claudePath, entry.name);
+      if (entry.isDirectory()) {
+        tasks.push(
+          limit(() => {
+            statCount++;
+            return stat(fullPath);
+          })
+            .then(async s => {
+              projectDirMtimes.set(fullPath, s.mtimeMs);
+              const bytes = await walkDir(fullPath, fullPath);
+              projectDirBytes.set(fullPath, bytes);
+            })
+            .catch(() => {
+              // dir disappeared
+            }),
+        );
+      } else {
+        tasks.push(
+          limit(() => {
+            statCount++;
+            return stat(fullPath);
+          })
+            .then(s => {
+              totalBytes += s.size;
+              if (s.mtimeMs > mostRecentMtimeMs) {
+                mostRecentMtimeMs = s.mtimeMs;
+              }
+              if (s.mtimeMs >= activeCutoff) {
+                activeFiles.set(fullPath, { size: s.size, mtimeMs: s.mtimeMs, projectDir: null });
+              }
+            })
+            .catch(() => {
+              // file disappeared
+            }),
+        );
+      }
+    }
+    await Promise.all(tasks);
+
+    this.rootMtimeMs = rootMtimeMs;
+    this.lastFullScanMs = nowMs;
+    this.totalBytes = totalBytes;
+    this.mostRecentMtimeMs = mostRecentMtimeMs;
+    this.projectDirMtimes = projectDirMtimes;
+    this.projectDirBytes = projectDirBytes;
+    this.activeFiles = activeFiles;
+
+    return statCount;
+  }
+
+  private async runIncrementalPoll(nowMs: number): Promise<number> {
+    const limit = createFsLimiter(this.concurrency);
+    const activeCutoff = nowMs - this.activeWindowMs;
+    let statCount = 0;
+
+    // 1. Check tracked top-level project dir mtimes; rescan only dirs whose mtime changed
+    const changedProjects: Array<{ dir: string; newMtimeMs: number }> = [];
+    const removedProjects: string[] = [];
+
+    const dirChecks: Promise<void>[] = [];
+    for (const [projDir, prevMtime] of this.projectDirMtimes) {
+      dirChecks.push(
+        limit(() => {
+          statCount++;
+          return stat(projDir);
+        })
+          .then(s => {
+            if (s.mtimeMs !== prevMtime) {
+              changedProjects.push({ dir: projDir, newMtimeMs: s.mtimeMs });
+            }
+          })
+          .catch(() => {
+            removedProjects.push(projDir);
+          }),
+      );
+    }
+    await Promise.all(dirChecks);
+
+    for (const removedDir of removedProjects) {
+      const prevBytes = this.projectDirBytes.get(removedDir) ?? 0;
+      this.totalBytes = Math.max(0, this.totalBytes - prevBytes);
+      this.projectDirMtimes.delete(removedDir);
+      this.projectDirBytes.delete(removedDir);
+      for (const [filePath, info] of this.activeFiles) {
+        if (info.projectDir === removedDir) {
+          this.activeFiles.delete(filePath);
+        }
+      }
+    }
+
+    const rescannedProjects = new Set<string>();
+    for (const { dir: projDir, newMtimeMs } of changedProjects) {
+      rescannedProjects.add(projDir);
+      const prevBytes = this.projectDirBytes.get(projDir) ?? 0;
+      for (const [filePath, info] of this.activeFiles) {
+        if (info.projectDir === projDir) {
+          this.activeFiles.delete(filePath);
+        }
+      }
+
+      let newProjectBytes = 0;
+      const walkProject = async (currentDir: string): Promise<void> => {
+        let entries;
+        try {
+          entries = await limit(() => readdir(currentDir, { withFileTypes: true }));
+        } catch {
+          return;
+        }
+        const tasks: Promise<void>[] = [];
+        for (const entry of entries) {
+          const fullPath = join(currentDir, entry.name);
+          if (entry.isDirectory()) {
+            tasks.push(walkProject(fullPath));
+          } else {
+            tasks.push(
+              limit(() => {
+                statCount++;
+                return stat(fullPath);
+              })
+                .then(s => {
+                  newProjectBytes += s.size;
+                  if (s.mtimeMs > this.mostRecentMtimeMs) {
+                    this.mostRecentMtimeMs = s.mtimeMs;
+                  }
+                  if (s.mtimeMs >= activeCutoff) {
+                    this.activeFiles.set(fullPath, { size: s.size, mtimeMs: s.mtimeMs, projectDir: projDir });
+                  }
+                })
+                .catch(() => {
+                  // file disappeared
+                }),
+            );
+          }
+        }
+        await Promise.all(tasks);
+      };
+
+      await walkProject(projDir);
+      this.totalBytes = Math.max(0, this.totalBytes - prevBytes + newProjectBytes);
+      this.projectDirBytes.set(projDir, newProjectBytes);
+      this.projectDirMtimes.set(projDir, newMtimeMs);
+    }
+
+    // 2. Re-stat active files not already covered by a project rescan
+    const fileChecks: Promise<void>[] = [];
+    for (const [filePath, info] of Array.from(this.activeFiles.entries())) {
+      if (info.projectDir && rescannedProjects.has(info.projectDir)) continue;
+      fileChecks.push(
+        limit(() => {
+          statCount++;
+          return stat(filePath);
+        })
+          .then(s => {
+            const delta = s.size - info.size;
+            if (delta !== 0) {
+              this.totalBytes = Math.max(0, this.totalBytes + delta);
+              if (info.projectDir) {
+                this.projectDirBytes.set(
+                  info.projectDir,
+                  Math.max(0, (this.projectDirBytes.get(info.projectDir) ?? 0) + delta),
+                );
+              }
+            }
+            if (s.mtimeMs > this.mostRecentMtimeMs) {
+              this.mostRecentMtimeMs = s.mtimeMs;
+            }
+            if (s.mtimeMs < activeCutoff) {
+              this.activeFiles.delete(filePath);
+            } else {
+              this.activeFiles.set(filePath, {
+                size: s.size,
+                mtimeMs: s.mtimeMs,
+                projectDir: info.projectDir,
+              });
+            }
+          })
+          .catch(() => {
+            this.totalBytes = Math.max(0, this.totalBytes - info.size);
+            if (info.projectDir) {
+              this.projectDirBytes.set(
+                info.projectDir,
+                Math.max(0, (this.projectDirBytes.get(info.projectDir) ?? 0) - info.size),
+              );
+            }
+            this.activeFiles.delete(filePath);
+          }),
+      );
+    }
+    await Promise.all(fileChecks);
+
+    return statCount;
+  }
+}
+
 /** Check if a file is likely text-based (safe to trim by lines). */
 function isTextFile(filePath: string): boolean {
   const textExtensions = [

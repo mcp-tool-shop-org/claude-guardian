@@ -88,15 +88,97 @@ describe('port-probe', () => {
     expect(result.httpStatus).toBe(200);
   });
 
-  it('reports HTTP non-2xx as not reachable', async () => {
+  it('reports HTTP non-2xx as not reachable after retrying until timeout', async () => {
     const { port } = await startServer((_, res) => {
       res.writeHead(500);
       res.end('error');
     });
-    const result = await probePort({ port, host: '127.0.0.1', httpPath: '/', timeoutMs: 5000 });
+    const result = await probePort({ port, host: '127.0.0.1', httpPath: '/', timeoutMs: 900, intervalMs: 200 });
     expect(result.reachable).toBe(false);
     expect(result.httpStatus).toBe(500);
+    expect(result.attempts).toBeGreaterThanOrEqual(2);
     expect(result.error).toContain('500');
+  });
+
+  it('retries transient non-2xx HTTP responses until server returns 200', async () => {
+    let reqCount = 0;
+    const { port } = await startServer((_, res) => {
+      reqCount++;
+      if (reqCount < 3) {
+        res.writeHead(503);
+        res.end('starting');
+      } else {
+        res.writeHead(200);
+        res.end('ready');
+      }
+    });
+    const result = await probePort({
+      port,
+      host: '127.0.0.1',
+      httpPath: '/health',
+      timeoutMs: 3000,
+      intervalMs: 100,
+    });
+    expect(result.reachable).toBe(true);
+    expect(result.httpStatus).toBe(200);
+    expect(result.attempts).toBe(3);
+  });
+
+  it('clamps HTTP check timeout to remaining caller timeoutMs', async () => {
+    // Server accepts TCP but never sends an HTTP response
+    const { port } = await startServer((_req, _res) => {
+      // Intentionally hang without responding
+    });
+    const result = await probePort({
+      port,
+      host: '127.0.0.1',
+      httpPath: '/',
+      timeoutMs: 400,
+      intervalMs: 150,
+    });
+    expect(result.reachable).toBe(false);
+    expect(result.elapsedMs).toBeLessThan(1500);
+    expect(result.error).toContain('Timeout');
+  });
+
+  it('does not tight-spin sockets when remaining time is less than intervalMs', async () => {
+    const result = await probePort({
+      port: 19997,
+      host: '127.0.0.1',
+      timeoutMs: 350,
+      intervalMs: 200,
+    });
+    expect(result.reachable).toBe(false);
+    expect(result.attempts).toBeGreaterThanOrEqual(1);
+    expect(result.attempts).toBeLessThanOrEqual(5);
+  });
+
+  it('honors pre-aborted and in-flight AbortSignal cancellation', async () => {
+    const preAborted = new AbortController();
+    preAborted.abort();
+    const res1 = await probePort({
+      port: 19996,
+      host: '127.0.0.1',
+      timeoutMs: 5000,
+      signal: preAborted.signal,
+    });
+    expect(res1.reachable).toBe(false);
+    expect(res1.aborted).toBe(true);
+    expect(res1.attempts).toBe(0);
+    expect(res1.error).toContain('cancelled');
+
+    const midAbort = new AbortController();
+    setTimeout(() => midAbort.abort(), 150);
+    const res2 = await probePort({
+      port: 19996,
+      host: '127.0.0.1',
+      timeoutMs: 10000,
+      intervalMs: 500,
+      signal: midAbort.signal,
+    });
+    expect(res2.reachable).toBe(false);
+    expect(res2.aborted).toBe(true);
+    expect(res2.elapsedMs).toBeLessThan(1500);
   });
 
   it('returns structured result with all fields', async () => {

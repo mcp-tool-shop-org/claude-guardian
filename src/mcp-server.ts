@@ -15,6 +15,17 @@ import { probePort, PROBE_DEFAULTS } from './port-probe.js';
 import { classifyProject } from './project-classify.js';
 import { homedir } from 'os';
 
+/** Throw a structured CANCELLED error if the MCP request's AbortSignal has fired. */
+export function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new GuardianError(
+      'CANCELLED',
+      'Operation cancelled by client.',
+      'Retry the tool call if you still need the result.',
+    );
+  }
+}
+
 /** Wrap an MCP tool handler so thrown errors become structured text, never stack traces. */
 function mcpResult(text: string) {
   return { content: [{ type: 'text' as const, text }] };
@@ -57,10 +68,12 @@ export function createMcpServer(): McpServer {
       idempotentHint: true,
       openWorldHint: false,
     },
-  }, async () => {
+  }, async (extra) => {
     try {
+      throwIfAborted(extra?.signal);
       // Try reading fresh state from the watch daemon first
       const state = await readState();
+      throwIfAborted(extra?.signal);
       if (state && isStateFresh(state)) {
         return mcpResult(formatStatus(state));
       }
@@ -68,10 +81,13 @@ export function createMcpServer(): McpServer {
       // No daemon — do a single-pass live scan with default composite values
       const claudePath = getClaudeProjectsPath();
       const diskFreeGB = await getDiskFreeGB(homedir());
+      throwIfAborted(extra?.signal);
       const snapshot = await collectLogSnapshot(claudePath);
+      throwIfAborted(extra?.signal);
       const claudeLogSizeMB = bytesToMB(snapshot.totalBytes);
 
       const { processes } = await findClaudeProcesses();
+      throwIfAborted(extra?.signal);
       const activity = await checkActivitySignals(processes, null, snapshot);
 
       // Without the daemon we can't track process age or composite quiet duration,
@@ -132,10 +148,13 @@ export function createMcpServer(): McpServer {
       idempotentHint: false,
       openWorldHint: false,
     },
-  }, async ({ aggressive }) => {
+  }, async ({ aggressive }, extra) => {
     try {
+      throwIfAborted(extra?.signal);
       const scanBefore = await scanLogs();
+      throwIfAborted(extra?.signal);
       const fixActions = await fixLogs(DEFAULT_CONFIG, aggressive ?? false);
+      throwIfAborted(extra?.signal);
       const scanAfter = await scanLogs();
 
       const report = formatFixReport(fixActions);
@@ -170,13 +189,15 @@ export function createMcpServer(): McpServer {
       idempotentHint: false,
       openWorldHint: false,
     },
-  }, async ({ outputPath }) => {
+  }, async ({ outputPath }, extra) => {
     try {
+      throwIfAborted(extra?.signal);
       const bundle = await generateBundle(outputPath, {
         allowedRoot: getGuardianDataPath(),
         rootLabel: 'the guardian data directory',
         requireZip: true,
       });
+      throwIfAborted(extra?.signal);
       const report = formatDoctorReport(bundle.summary);
       return mcpResult(`Bundle saved: ${bundle.zipPath}\n\n${report}`);
     } catch (err) {
@@ -200,10 +221,12 @@ export function createMcpServer(): McpServer {
       idempotentHint: false,
       openWorldHint: false,
     },
-  }, async () => {
+  }, async (extra) => {
     try {
+      throwIfAborted(extra?.signal);
       // Get current state (daemon or live)
       const state = await readState();
+      throwIfAborted(extra?.signal);
       let effectiveState: GuardianState;
 
       if (state && isStateFresh(state)) {
@@ -212,9 +235,12 @@ export function createMcpServer(): McpServer {
         // Build live state with a single-pass log snapshot
         const claudePath = getClaudeProjectsPath();
         const diskFreeGB = await getDiskFreeGB(homedir());
+        throwIfAborted(extra?.signal);
         const snapshot = await collectLogSnapshot(claudePath);
+        throwIfAborted(extra?.signal);
         const claudeLogSizeMB = bytesToMB(snapshot.totalBytes);
         const { processes } = await findClaudeProcesses();
+        throwIfAborted(extra?.signal);
         const activity = await checkActivitySignals(processes, null, snapshot);
         const hangRisk = assessHangRisk(
           processes, activity, diskFreeGB,
@@ -304,9 +330,11 @@ export function createMcpServer(): McpServer {
       idempotentHint: true,
       openWorldHint: false,
     },
-  }, async () => {
+  }, async (extra) => {
     try {
+      throwIfAborted(extra?.signal);
       const data = await readBudget();
+      throwIfAborted(extra?.signal);
       if (!data) {
         return mcpResult('Budget not initialized. No daemon running and no previous budget state.');
       }
@@ -357,10 +385,13 @@ export function createMcpServer(): McpServer {
       idempotentHint: false,
       openWorldHint: false,
     },
-  }, async ({ slots, ttlSeconds, reason }) => {
+  }, async ({ slots, ttlSeconds, reason }, extra) => {
     try {
+      throwIfAborted(extra?.signal);
       return await withBudgetLock(async () => {
+        throwIfAborted(extra?.signal);
         const data = await readBudget() ?? emptyBudget();
+        throwIfAborted(extra?.signal);
         const budget = new Budget(data);
         budget.expireLeases();
         const result = budget.acquire(slots, ttlSeconds, reason);
@@ -394,10 +425,13 @@ export function createMcpServer(): McpServer {
       idempotentHint: true,
       openWorldHint: false,
     },
-  }, async ({ leaseId }) => {
+  }, async ({ leaseId }, extra) => {
     try {
+      throwIfAborted(extra?.signal);
       return await withBudgetLock(async () => {
+        throwIfAborted(extra?.signal);
         const data = await readBudget();
+        throwIfAborted(extra?.signal);
         if (!data) {
           return mcpResult('Budget not initialized. Nothing to release.');
         }
@@ -433,10 +467,12 @@ export function createMcpServer(): McpServer {
       idempotentHint: true,
       openWorldHint: false,
     },
-  }, async () => {
+  }, async (extra) => {
     try {
+      throwIfAborted(extra?.signal);
       // Get current state (daemon or live)
       const state = await readState();
+      throwIfAborted(extra?.signal);
       let effectiveState: GuardianState;
 
       if (state && isStateFresh(state)) {
@@ -444,9 +480,12 @@ export function createMcpServer(): McpServer {
       } else {
         const claudePath = getClaudeProjectsPath();
         const diskFreeGB = await getDiskFreeGB(homedir());
+        throwIfAborted(extra?.signal);
         const snapshot = await collectLogSnapshot(claudePath);
+        throwIfAborted(extra?.signal);
         const claudeLogSizeMB = bytesToMB(snapshot.totalBytes);
         const { processes } = await findClaudeProcesses();
+        throwIfAborted(extra?.signal);
         const activity = await checkActivitySignals(processes, null, snapshot);
         const hangRisk = assessHangRisk(
           processes, activity, diskFreeGB,
@@ -501,9 +540,11 @@ export function createMcpServer(): McpServer {
       idempotentHint: true,
       openWorldHint: true,
     },
-  }, async ({ port, timeoutMs, httpPath }) => {
+  }, async ({ port, timeoutMs, httpPath }, extra) => {
     try {
-      const result = await probePort({ port, timeoutMs, httpPath });
+      throwIfAborted(extra?.signal);
+      const result = await probePort({ port, timeoutMs, httpPath, signal: extra?.signal });
+      throwIfAborted(extra?.signal);
       if (result.reachable) {
         const lines = [
           `Server is ready on port ${port} (${result.elapsedMs}ms, ${result.attempts} attempt${result.attempts > 1 ? 's' : ''}).`,
@@ -514,14 +555,19 @@ export function createMcpServer(): McpServer {
         }
         return mcpResult(lines.join('\n'));
       }
-      return mcpResult(
-        `Server did not respond on port ${port} within ${timeoutMs}ms (${result.attempts} attempts).\n` +
-        `${result.error ?? 'Unknown error'}\n\n` +
-        'Suggestions:\n' +
-        '  1. Check preview_logs for startup errors\n' +
-        '  2. The dev server may need more time — try a longer timeout\n' +
-        '  3. Consider preview_stop and restarting the dev server',
-      );
+      return {
+        content: [{
+          type: 'text' as const,
+          text:
+            `Server did not respond on port ${port} within ${timeoutMs}ms (${result.attempts} attempts).\n` +
+            `${result.error ?? 'Unknown error'}\n\n` +
+            'Suggestions:\n' +
+            '  1. Check preview_logs for startup errors\n' +
+            '  2. The dev server may need more time — try a longer timeout\n' +
+            '  3. Consider preview_stop and restarting the dev server',
+        }],
+        isError: true as const,
+      };
     } catch (err) {
       return mcpError(err, 'Port probe failed. Check that the port number is correct.');
     }
@@ -548,13 +594,15 @@ export function createMcpServer(): McpServer {
       idempotentHint: true,
       openWorldHint: true,
     },
-  }, async ({ port, projectDir }) => {
+  }, async ({ port, projectDir }, extra) => {
     try {
+      throwIfAborted(extra?.signal);
       const lines: string[] = [];
 
       // 1. Classify the project if a directory is provided
       if (projectDir) {
         const classification = await classifyProject(projectDir);
+        throwIfAborted(extra?.signal);
         lines.push(`Project type: ${classification.kind} (confidence: ${classification.confidence})`);
         lines.push(`Markers: ${classification.markers.join(', ') || 'none'}`);
         lines.push('');
@@ -588,7 +636,9 @@ export function createMcpServer(): McpServer {
         port,
         timeoutMs: PROBE_DEFAULTS.quickTimeoutMs,
         httpPath: '/',
+        signal: extra?.signal,
       });
+      throwIfAborted(extra?.signal);
 
       if (probeResult.reachable) {
         lines.push(`Server IS running on port ${port} (HTTP ${probeResult.httpStatus}).`);

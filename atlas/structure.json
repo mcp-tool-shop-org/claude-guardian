@@ -244,7 +244,7 @@
           "path": ".github/dependabot.yml"
         },
         {
-          "hash": "8ff9e8afdd5dd8ecd5c7fdf612a52327dac1d55ce703e746c7c7d22ac7481e49",
+          "hash": "cf7a2dbaa853aa38594c713495d75be2a9f8fd583a9fdc2f222902bfc6563099",
           "path": ".github/workflows/ci.yml"
         },
         {
@@ -252,7 +252,7 @@
           "path": ".github/workflows/dogfood.yml"
         },
         {
-          "hash": "5b38ff532ec6956cf5f5eea2993dc4bd05cbd793027b60ea9d2ac4d8b7d7a210",
+          "hash": "fb0943a6dfb090d7d390bed3a36373ea85be94002e71768912aa513b3044d07f",
           "path": ".github/workflows/pages.yml"
         },
         {
@@ -757,11 +757,11 @@
           "path": "site/src/site-config.ts"
         },
         {
-          "hash": "ea7adada31475526b07e4e328ba2baeec10cf46c6ee3b633a96f8c33bf43a1e5",
+          "hash": "b9fe6f6093ed9ca2d56db724f02dd1f8131f29d2ccfb1789dea9fd5cc7dadd7a",
           "path": "site/src/styles/global.css"
         },
         {
-          "hash": "d7b1cc917fdbf61ecca8a3f7342dc4b9ebb8bf8b6968a11f941166e3612e5b36",
+          "hash": "f9aafcc0d5253f149cde207dd4ef3cf17843950c68acda22641ded5bf173a316",
           "path": "site/src/styles/starlight-custom.css"
         },
         {
@@ -844,7 +844,10 @@
           "path": "src/budget-store.ts"
         },
         {
-          "hash": "d1b5d07fe6b69b6256bbcf0356a0680d9fc71678bccfa4b3ebd5b0c035886e98",
+          "exports": [
+            "budgetDataEqual"
+          ],
+          "hash": "2a441c8948faeffbdd1cf4c36033605b62bfbe6a29fa6643dd97f3b7290de2f1",
           "importOrder": [
             "src/defaults.ts",
             "src/process-monitor.ts",
@@ -1092,7 +1095,7 @@
           "exports": [
             "wrapError"
           ],
-          "hash": "c7c59976d4178d4b857b88b607317cad54b2b2254938e43c9d4ae3c3157edf2e",
+          "hash": "12e0b15c1f0ed173ebc6c42751cfa7c450aab3c153dc7850a26c83dddd401685",
           "path": "src/errors.ts"
         },
         {
@@ -1215,45 +1218,55 @@
             {
               "in": "atomicWriteFile",
               "kind": "catch",
-              "line": 612
+              "line": 619
             },
             {
               "in": "atomicWriteFile",
               "kind": "throw",
-              "line": 614
+              "line": 625
+            },
+            {
+              "in": "atomicWriteFile",
+              "kind": "catch",
+              "line": 628
+            },
+            {
+              "in": "atomicWriteFile",
+              "kind": "throw",
+              "line": 630
             },
             {
               "in": "isLockStale",
               "kind": "catch",
-              "line": 658
+              "line": 674
             },
             {
               "in": "isLockStale",
               "kind": "catch",
-              "line": 662
+              "line": 678
             },
             {
               "in": "withFileLock",
               "kind": "catch",
-              "line": 712
-            },
-            {
-              "in": "withFileLock",
-              "kind": "throw",
-              "line": 715
-            },
-            {
-              "in": "withFileLock",
-              "kind": "throw",
               "line": 728
             },
             {
               "in": "withFileLock",
+              "kind": "throw",
+              "line": 731
+            },
+            {
+              "in": "withFileLock",
+              "kind": "throw",
+              "line": 744
+            },
+            {
+              "in": "withFileLock",
               "kind": "catch",
-              "line": 745
+              "line": 761
             }
           ],
-          "hash": "d4ffd4aa1e2f2e28c30c9a29a127ab339d497474ed48f1eae905529441c93a1f",
+          "hash": "889c54bc4d16b718b5e35ee56af7815cd6926b3780b9e8cc401d6484782b7e55",
           "importOrder": [
             "src/types.ts",
             "src/defaults.ts"
@@ -1368,9 +1381,29 @@
               "in": "cleanStaleSessions",
               "kind": "catch",
               "line": 622
+            },
+            {
+              "in": "poll",
+              "kind": "catch",
+              "line": 719
+            },
+            {
+              "in": "walkDir",
+              "kind": "catch",
+              "line": 778
+            },
+            {
+              "in": "runFullScan",
+              "kind": "catch",
+              "line": 821
+            },
+            {
+              "in": "walkProject",
+              "kind": "catch",
+              "line": 933
             }
           ],
-          "hash": "8dff81d9f16913f654d9785d47f85241b4c5cb48a43c7dedec44a3a20271f6bf",
+          "hash": "5318cff8752e7cf39d04ea4b2aff557368d1a3deae9b0e22bd9d7378e8963076",
           "importOrder": [
             "src/types.ts",
             "src/defaults.ts",
@@ -1387,66 +1420,72 @@
           "exports": [
             "createMcpServer",
             "formatBanner",
-            "startMcpServer"
+            "startMcpServer",
+            "throwIfAborted"
           ],
           "failurePaths": [
             {
-              "in": "createMcpServer",
-              "kind": "catch",
-              "line": 109
+              "in": "throwIfAborted",
+              "kind": "throw",
+              "line": 21
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 146
+              "line": 125
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 182
+              "line": 165
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 274
+              "line": 203
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 287
+              "line": 300
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 335
+              "line": 313
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 375
+              "line": 363
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 415
+              "line": 406
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 477
+              "line": 449
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 525
+              "line": 516
             },
             {
               "in": "createMcpServer",
               "kind": "catch",
-              "line": 618
+              "line": 571
+            },
+            {
+              "in": "createMcpServer",
+              "kind": "catch",
+              "line": 668
             }
           ],
-          "hash": "20d76214d4f285938fadcbbfbd9227a07776ad31938d5a91c3376ae4fca2e53a",
+          "hash": "1a13c8e10ee0e24104b460df5e2b233e2f7141a89c30c20be7a3219892f52f32",
           "importNames": [
             {
               "form": "import",
@@ -1529,7 +1568,7 @@
           "exports": [
             "probePort"
           ],
-          "hash": "401b39fdcd98d587d75c48d66c005677fcaff7c550e19c29c54691a9e5c54453",
+          "hash": "dcccad00778ab8a06ecf1936dd87afd685f0e9ea3ad862b8e228a0af73a43850",
           "path": "src/port-probe.ts"
         },
         {
@@ -1664,26 +1703,27 @@
         },
         {
           "exports": [
-            "startWatchDaemon"
+            "startWatchDaemon",
+            "syncBudgetForPoll"
           ],
           "failurePaths": [
             {
               "in": "startWatchDaemon",
               "kind": "catch",
-              "line": 117
+              "line": 187
             },
             {
               "in": "startWatchDaemon",
               "kind": "catch",
-              "line": 184
+              "line": 239
             },
             {
               "in": "startWatchDaemon",
               "kind": "catch",
-              "line": 212
+              "line": 267
             }
           ],
-          "hash": "6f09d5461168025165f65262f7072edfacaa0f28c5d7374331c69e72b4cec58e",
+          "hash": "047bc9db8fc19a8359c041febc7044054a569f2e9ab4c123e0fde37ece1acedd",
           "importOrder": [
             "src/fs-utils.ts",
             "src/defaults.ts",
@@ -1777,7 +1817,7 @@
       "origin": "authored",
       "outsidePlaces": [
         {
-          "reads": 26,
+          "reads": 29,
           "where": [
             "caller"
           ],
@@ -1836,7 +1876,7 @@
           "writes": 0
         }
       ],
-      "outsideReads": 38,
+      "outsideReads": 41,
       "outsideWrites": 22,
       "role": "code",
       "testRunners": [
@@ -2386,7 +2426,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "83da8560e857b54e26d5cd514c8095c8156f0a29877b724e349afc5d2f2ef220",
+          "hash": "df5720489969aa77475ca750da4178c13008f558e3f1b79d29222f89522136e5",
           "importNames": [
             {
               "form": "import",
@@ -2411,7 +2451,7 @@
             },
             {
               "form": "import",
-              "line": 4,
+              "line": 5,
               "names": [
                 {
                   "name": "InMemoryTransport"
@@ -2423,7 +2463,7 @@
             },
             {
               "form": "import",
-              "line": 5,
+              "line": 6,
               "names": [
                 {
                   "name": "Client"
@@ -2434,7 +2474,13 @@
               "typeOnly": false
             }
           ],
+          "importOrder": [
+            "src/mcp-server.ts",
+            "src/errors.ts",
+            "src/state.ts"
+          ],
           "importsFiles": [
+            "src/errors.ts",
             "src/mcp-server.ts",
             "src/state.ts"
           ],
@@ -2514,7 +2560,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "de8e226ba6b1f209ae35e8c81390ebb23e2dcf243349e368e788cfca1688c3fd",
+          "hash": "b5ca01c4fc7210b6e43c01bf57bbf53c488ce0d0853e115406ded498804daa18",
           "importNames": [
             {
               "form": "import",
@@ -2568,7 +2614,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "b152ac09ac8cb12818993e38f1966d0fce341c0fc09ee511cba48e547458f1ca",
+          "hash": "9bc4f078aad3fbca59f9e80b0e950d5c9cd35b50095e0d292c53e2da26b299d6",
           "importNames": [
             {
               "form": "import",
@@ -2717,7 +2763,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "6bc3e80da4a71a2a284fa6ec3bbbf0969d944f403216f1651016ad6716a0f445",
+          "hash": "4b8ea1424c1f5091c40837b46125af66a862c7b51e4ecaf023776b465332382e",
           "importNames": [
             {
               "form": "import",
@@ -2751,7 +2797,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "226d616680f837cb6171c5ecdecbbe6b749ce1704c94d0db4f330b8f6b4fc4e2",
+          "hash": "0803460855de739e2b0426f4b9cf2b573c0df6341b9408654d047e89fcfca340",
           "importNames": [
             {
               "form": "import",
@@ -2846,7 +2892,7 @@
           "testFramework": "vitest"
         },
         {
-          "hash": "e63639bfe606c1d3283e4952a60bb21dfd697b95d6c3a661e51f7478e0978213",
+          "hash": "e21086062e3db71bb57ff18b9e1330d6077d69f81835ba6da54462601ae4d90c",
           "importNames": [
             {
               "form": "import",
@@ -2873,6 +2919,7 @@
           "importOrder": [
             "src/budget-store.ts",
             "src/budget.ts",
+            "src/watch-daemon.ts",
             "src/incident.ts",
             "src/fs-utils.ts",
             "src/process-monitor.ts"
@@ -2882,7 +2929,8 @@
             "src/budget.ts",
             "src/fs-utils.ts",
             "src/incident.ts",
-            "src/process-monitor.ts"
+            "src/process-monitor.ts",
+            "src/watch-daemon.ts"
           ],
           "packages": [
             {
@@ -3067,7 +3115,7 @@
       "commands": [
         {
           "dir": "",
-          "job": "build",
+          "job": "build-matrix",
           "programs": [
             "npx"
           ],
@@ -3075,7 +3123,7 @@
         },
         {
           "dir": "",
-          "job": "build",
+          "job": "build-matrix",
           "programs": [
             "npm"
           ],
@@ -3083,7 +3131,7 @@
         },
         {
           "dir": "",
-          "job": "build",
+          "job": "build-matrix",
           "programs": [
             "npm"
           ],
@@ -3091,7 +3139,7 @@
         },
         {
           "dir": "",
-          "job": "build",
+          "job": "build-matrix",
           "programs": [
             "npm"
           ],
@@ -3099,11 +3147,20 @@
         },
         {
           "dir": "",
-          "job": "build",
+          "job": "build-matrix",
           "programs": [
             "npm"
           ],
           "step": "Run tests (Windows)"
+        },
+        {
+          "dir": "",
+          "job": "build",
+          "programs": [
+            "2",
+            "echo"
+          ],
+          "step": "Enforce matrix result"
         },
         {
           "dir": "",
@@ -3119,7 +3176,7 @@
       "jobs": [
         {
           "basis": "declared",
-          "name": "build",
+          "name": "build-matrix",
           "runsOn": [
             {
               "labels": [
@@ -3152,6 +3209,22 @@
               "step": "1",
               "uses": "actions/setup-node",
               "version": "22"
+            }
+          ]
+        },
+        {
+          "basis": "declared",
+          "name": "build",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
             }
           ]
         },
@@ -3226,7 +3299,7 @@
         {
           "built": true,
           "directory": true,
-          "job": "build",
+          "job": "build-matrix",
           "matched": true,
           "path": "src/",
           "runKind": "executes",
@@ -3234,7 +3307,7 @@
         },
         {
           "directory": true,
-          "job": "build",
+          "job": "build-matrix",
           "matched": true,
           "path": "tests/",
           "runKind": "executes",
@@ -3259,7 +3332,7 @@
           "config": "vitest.config.ts",
           "coverage": true,
           "files": 24,
-          "job": "build",
+          "job": "build-matrix",
           "junit": true,
           "runner": "vitest",
           "step": "5",
@@ -3270,7 +3343,7 @@
         {
           "config": "vitest.config.ts",
           "files": 24,
-          "job": "build",
+          "job": "build-matrix",
           "runner": "vitest",
           "step": "Run tests (Windows)",
           "through": [
@@ -4036,10 +4109,34 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "79c4d9186e2e8b0948ec6e5d8cb82916d06e2849",
+    "commit": "6b8d99568c2163bae8fc5ccb980998c78d8e953c",
     "tracked": 144
   },
   "landings": [
+    {
+      "readers": [
+        {
+          "by": "tests/watch-daemon.test.ts",
+          "call": "readFile",
+          "confidence": "ast",
+          "fromTests": true
+        }
+      ],
+      "target": ".github/workflows/ci.yml",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
+          "by": "tests/watch-daemon.test.ts",
+          "call": "readFile",
+          "confidence": "ast",
+          "fromTests": true
+        }
+      ],
+      "target": ".github/workflows/pages.yml",
+      "writers": []
+    },
     {
       "readers": [
         {

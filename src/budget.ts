@@ -25,13 +25,52 @@ export interface BudgetSummary {
   hysteresisRemainingSeconds: number;
 }
 
+function cloneBudgetData(data: BudgetData): BudgetData {
+  return {
+    currentCap: data.currentCap,
+    baseCap: data.baseCap,
+    leases: data.leases.map(l => ({ ...l })),
+    capSetByRisk: data.capSetByRisk,
+    capChangedAt: data.capChangedAt,
+    okSinceAt: data.okSinceAt,
+  };
+}
+
+/** Return true if two BudgetData snapshots have identical persisted state. */
+export function budgetDataEqual(a: BudgetData, b: BudgetData): boolean {
+  if (
+    a.currentCap !== b.currentCap ||
+    a.baseCap !== b.baseCap ||
+    a.capSetByRisk !== b.capSetByRisk ||
+    a.capChangedAt !== b.capChangedAt ||
+    a.okSinceAt !== b.okSinceAt ||
+    a.leases.length !== b.leases.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.leases.length; i++) {
+    const la = a.leases[i];
+    const lb = b.leases[i];
+    if (
+      la.id !== lb.id ||
+      la.slots !== lb.slots ||
+      la.reason !== lb.reason ||
+      la.grantedAt !== lb.grantedAt ||
+      la.expiresAt !== lb.expiresAt
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** Budget controller — manages cap transitions, leases, TTL expiry. */
 export class Budget {
   private data: BudgetData;
 
   constructor(data: BudgetData) {
-    // Deep copy to avoid external mutation
-    this.data = JSON.parse(JSON.stringify(data));
+    // Copy to avoid external mutation without JSON round-trip overhead
+    this.data = cloneBudgetData(data);
   }
 
   /** Current effective cap. */
@@ -193,6 +232,6 @@ export class Budget {
 
   /** Get the raw data for persistence. */
   getData(): BudgetData {
-    return JSON.parse(JSON.stringify(this.data));
+    return cloneBudgetData(this.data);
   }
 }

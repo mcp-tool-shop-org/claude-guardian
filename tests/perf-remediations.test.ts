@@ -28,7 +28,7 @@ import {
   readJournal,
   writeJournalEntry,
 } from '../src/fs-utils.js';
-import { collectLogSnapshot, scanLogs } from '../src/log-manager.js';
+import { collectLogSnapshot, scanLogs, LogActivityTracker } from '../src/log-manager.js';
 import { checkActivitySignals } from '../src/process-monitor.js';
 import { IncidentTracker, readIncidentLog } from '../src/incident.js';
 import { DEFAULT_CONFIG, getGuardianDataPath } from '../src/defaults.js';
@@ -326,6 +326,113 @@ describe('perf remediations', () => {
       const freeGB = await getDiskFreeGB(tempDir);
       expect(freeGB).toBeGreaterThan(0);
       expect(execFileSpyState.count).toBe(0);
+    });
+  });
+
+  describe('LogActivityTracker incremental watch polling', () => {
+    it('avoids re-stating historical files on steady-state polls while tracking active writes and new files', async () => {
+      const projectsRoot = join(tempDir, 'watch-projects');
+      const projA = join(projectsRoot, 'proj-a');
+      const projB = join(projectsRoot, 'proj-b');
+      await mkdir(projA, { recursive: true });
+      await mkdir(projB, { recursive: true });
+
+      // Create 30 historical files across projA and projB (old mtimes)
+      const oldDate = new Date(Date.now() - 2 * 3600_000);
+      let historicalBytes = 0;
+      for (let i = 0; i < 15; i++) {
+        const fA = join(projA, `hist-a-${i}.jsonl`);
+        const fB = join(projB, `hist-b-${i}.jsonl`);
+        await writeFile(fA, 'a'.repeat(100));
+        await writeFile(fB, 'b'.repeat(120));
+        await utimes(fA, oldDate, oldDate);
+        await utimes(fB, oldDate, oldDate);
+        historicalBytes += 220;
+      }
+
+      // Create 1 active log file in projA
+      const activeFile = join(projA, 'active.jsonl');
+      await writeFile(activeFile, 'hello');
+      const initialExpectedBytes = historicalBytes + 5;
+
+      const tracker = new LogActivityTracker({
+        fullScanIntervalMs: 60_000,
+        activeWindowMs: 10 * 60_000,
+      });
+
+      const t0 = Date.now();
+      // Poll 1: cold start full scan
+      const p1 = await tracker.poll(projectsRoot, t0);
+      expect(p1.exists).toBe(true);
+      expect(p1.fullScan).toBe(true);
+      expect(p1.totalBytes).toBe(initialExpectedBytes);
+      expect(p1.mostRecentMtimeMs).toBeGreaterThan(0);
+      expect(p1.statCount).toBeGreaterThanOrEqual(33);
+
+      // Poll 2 (2s later): incremental poll — must NOT stat the 30 historical files
+      const p2 = await tracker.poll(projectsRoot, t0 + 2000);
+      expect(p2.exists).toBe(true);
+      expect(p2.fullScan).toBe(false);
+      expect(p2.totalBytes).toBe(initialExpectedBytes);
+      expect(p2.statCount).toBeLessThanOrEqual(5); // root + 2 project dirs + 1 active file
+
+      // Append to active file and bump its mtime -> incremental poll picks up exact delta
+      const newerTime = new Date(t0 + 4000);
+      await writeFile(activeFile, 'hello-world-more-data');
+      await utimes(activeFile, newerTime, newerTime);
+      const p3 = await tracker.poll(projectsRoot, t0 + 4000);
+      expect(p3.fullScan).toBe(false);
+      expect(p3.totalBytes).toBe(historicalBytes + Buffer.byteLength('hello-world-more-data'));
+      expect(p3.mostRecentMtimeMs).toBeGreaterThanOrEqual(p1.mostRecentMtimeMs);
+
+      // Create a new file in projB -> projB dir mtime changes, only projB is rescanned
+      const newFileB = join(projB, 'fresh-session.jsonl');
+      await writeFile(newFileB, 'new-session');
+      await utimes(projB, new Date(t0 + 6000), new Date(t0 + 6000));
+      const p4 = await tracker.poll(projectsRoot, t0 + 6000);
+      expect(p4.fullScan).toBe(false);
+      expect(p4.totalBytes).toBe(
+        historicalBytes + Buffer.byteLength('hello-world-more-data') + Buffer.byteLength('new-session'),
+      );
+
+      // Delete active file -> incremental poll subtracts its size
+      await rm(activeFile);
+      const p5 = await tracker.poll(projectsRoot, t0 + 8000);
+      expect(p5.fullScan).toBe(false);
+      expect(p5.totalBytes).toBe(historicalBytes + Buffer.byteLength('new-session'));
+
+      // Periodic full reconcile after fullScanIntervalMs
+      const p6 = await tracker.poll(projectsRoot, t0 + 65_000);
+      expect(p6.fullScan).toBe(true);
+      expect(p6.totalBytes).toBe(historicalBytes + Buffer.byteLength('new-session'));
+
+      // Manual invalidate forces full scan on next poll
+      tracker.invalidate();
+      const p7 = await tracker.poll(projectsRoot, t0 + 67_000);
+      expect(p7.fullScan).toBe(true);
+    });
+
+    it('handles missing directory and deleted project directory cleanly', async () => {
+      const tracker = new LogActivityTracker({ fullScanIntervalMs: 60_000 });
+      const missing = await tracker.poll(join(tempDir, 'nonexistent-root'), Date.now());
+      expect(missing.exists).toBe(false);
+      expect(missing.totalBytes).toBe(0);
+      expect(missing.mostRecentMtimeMs).toBe(0);
+
+      const root = join(tempDir, 'removable-root');
+      const proj = join(root, 'proj-1');
+      await mkdir(proj, { recursive: true });
+      await writeFile(join(proj, 'a.log'), '12345');
+
+      const t0 = Date.now();
+      const first = await tracker.poll(root, t0);
+      expect(first.totalBytes).toBe(5);
+
+      await rm(proj, { recursive: true, force: true });
+      // Keep root mtime identical if OS updated it, or let either full/incremental handle it
+      const after = await tracker.poll(root, t0 + 2000);
+      expect(after.exists).toBe(true);
+      expect(after.totalBytes).toBe(0);
     });
   });
 });

@@ -58,13 +58,16 @@ program
     };
 
     console.log('Scanning Claude logs...\n');
-    const result = await scanLogs(config);
+    const claudePath = getClaudeProjectsPath();
+    const diskFreeGB = await getDiskFreeGB(claudePath);
+    const snapshot = await collectLogSnapshot(claudePath);
+    const result = await scanLogs(config, snapshot, diskFreeGB);
     console.log(formatPreflightReport(result));
     console.log('\n' + healthBanner(result));
 
     if (opts.fix) {
       console.log('\nApplying fixes...\n');
-      const actions = await fixLogs(config, opts.aggressive);
+      const actions = await fixLogs(config, opts.aggressive, snapshot, diskFreeGB);
       console.log(formatFixReport(actions));
     } else if (result.actions.length > 0) {
       console.log('\nRun with --fix to auto-repair issues.');
@@ -98,15 +101,18 @@ program
       autoRestart: opts.autoRestart,
     };
 
-    // Run preflight first
+    // Run preflight first (reusing single snapshot if aggressive cleanup triggers)
     console.log('[guardian] Running preflight check...');
-    const preflight = await scanLogs(config);
+    const claudePath = getClaudeProjectsPath();
+    const diskFreeGB = await getDiskFreeGB(claudePath);
+    const snapshot = await collectLogSnapshot(claudePath);
+    const preflight = await scanLogs(config, snapshot, diskFreeGB);
     const banner = healthBanner(preflight);
     console.log(`[guardian] ${banner}`);
 
     if (preflight.diskFreeWarning) {
       console.log('[guardian] WARNING: Low disk space. Running aggressive log cleanup...');
-      const actions = await fixLogs(config, true);
+      const actions = await fixLogs(config, true, snapshot, diskFreeGB);
       if (actions.length > 0) {
         console.log(`[guardian] Cleaned up ${actions.length} items.`);
       }

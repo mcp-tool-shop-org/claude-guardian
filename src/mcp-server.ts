@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { collectLogSnapshot, scanLogs, fixLogs, formatPreflightReport, formatFixReport, healthBanner } from './log-manager.js';
+import { collectLogSnapshot, scanLogs, fixLogs, formatPreflightReport, formatFixReport, healthBanner, type LogSnapshot } from './log-manager.js';
 import { generateBundle, formatDoctorReport } from './doctor.js';
 import { getDiskFreeGB, bytesToMB } from './fs-utils.js';
 import { getClaudeProjectsPath, getGuardianDataPath, DEFAULT_CONFIG } from './defaults.js';
@@ -151,11 +151,19 @@ export function createMcpServer(): McpServer {
   }, async ({ aggressive }, extra) => {
     try {
       throwIfAborted(extra?.signal);
-      const scanBefore = await scanLogs();
+      // af37f477: collect one snapshot + diskFreeGB for scanBefore and fixLogs,
+      // and skip the post-fix rescan on no-op runs where nothing was mutated.
+      const claudePath = getClaudeProjectsPath();
+      const diskFreeGB = await getDiskFreeGB(claudePath);
       throwIfAborted(extra?.signal);
-      const fixActions = await fixLogs(DEFAULT_CONFIG, aggressive ?? false);
+      const snapshot = await collectLogSnapshot(claudePath);
       throwIfAborted(extra?.signal);
-      const scanAfter = await scanLogs();
+      const scanBefore = await scanLogs(DEFAULT_CONFIG, snapshot, diskFreeGB);
+      throwIfAborted(extra?.signal);
+      const fixActions = await fixLogs(DEFAULT_CONFIG, aggressive ?? false, snapshot, diskFreeGB);
+      throwIfAborted(extra?.signal);
+      const mutated = fixActions.some((a) => a.type !== 'warning');
+      const scanAfter = mutated ? await scanLogs(DEFAULT_CONFIG) : scanBefore;
 
       const report = formatFixReport(fixActions);
       const bannerBefore = healthBanner(scanBefore);
@@ -228,6 +236,8 @@ export function createMcpServer(): McpServer {
       const state = await readState();
       throwIfAborted(extra?.signal);
       let effectiveState: GuardianState;
+      let liveSnapshot: LogSnapshot | undefined;
+      let liveDiskFreeGB: number | undefined;
 
       if (state && isStateFresh(state)) {
         effectiveState = state;
@@ -237,6 +247,8 @@ export function createMcpServer(): McpServer {
         const diskFreeGB = await getDiskFreeGB(homedir());
         throwIfAborted(extra?.signal);
         const snapshot = await collectLogSnapshot(claudePath);
+        liveSnapshot = snapshot;
+        liveDiskFreeGB = diskFreeGB;
         throwIfAborted(extra?.signal);
         const claudeLogSizeMB = bytesToMB(snapshot.totalBytes);
         const { processes } = await findClaudeProcesses();
@@ -270,7 +282,12 @@ export function createMcpServer(): McpServer {
 
       // 1. Logs/disk threshold check
       if (effectiveState.hangRisk.diskLow || effectiveState.claudeLogSizeMB > DEFAULT_CONFIG.maxProjectLogDirMB) {
-        const fixActions = await fixLogs(DEFAULT_CONFIG, effectiveState.hangRisk.diskLow);
+        const fixActions = await fixLogs(
+          DEFAULT_CONFIG,
+          effectiveState.hangRisk.diskLow,
+          liveSnapshot,
+          liveDiskFreeGB,
+        );
         if (fixActions.length > 0) {
           actions.push(`Preflight fix: ${fixActions.length} items repaired`);
         }

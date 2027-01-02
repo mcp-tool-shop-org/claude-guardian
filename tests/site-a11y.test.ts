@@ -123,6 +123,10 @@ describe('site accessibility & theme regressions (WCAG 2.2 AA)', () => {
     expect(contrastRatio(dark['--sl-color-text-invert'], dark['--sl-color-bg-accent'])).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(dark['--sl-color-gray-5'], dark['--sl-color-bg'])).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(dark['--sl-color-gray-5'], dark['--sl-color-gray-6'])).toBeGreaterThanOrEqual(3);
+    // 792ae52a: pin dark inline-code background so raising gray-5 never drops inline code below 4.5:1
+    expect(dark['--sl-color-bg-inline-code']).toBeDefined();
+    expect(contrastRatio(dark['--sl-color-text'], dark['--sl-color-bg-inline-code'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(dark['--sl-color-text-accent'], dark['--sl-color-bg-inline-code'])).toBeGreaterThanOrEqual(4.5);
 
     // Light theme contrast
     for (const fg of [
@@ -191,6 +195,10 @@ describe('site accessibility & theme regressions (WCAG 2.2 AA)', () => {
     expect(search).toContain('@astrojs/starlight/components/Search.astro');
     expect(search).toContain('shortcut.remove()');
     expect(search).toContain('display: none !important;');
+    // 1468907c: visible programmatic label for Pagefind search input
+    expect(search).toContain('data-st-search-label');
+    expect(search).toContain('Search documentation');
+    expect(search).toContain('.pagefind-ui__search-input');
   });
 
   it('adds ResizeObserver keyboard-scroll support to landing page code cards & tables (SC 2.1.1)', () => {

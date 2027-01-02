@@ -1,15 +1,15 @@
 # claude-guardian: how it works
 
-Mapped at 2027-01-02 from commit 30af450 by Atlas 1.28.0.
+Mapped at 2027-01-02 from commit 79c4d91 by Atlas 1.28.0.
 
 ## What this is
 
-7 parts, mostly Markdown (76 files); code in TypeScript (47), Astro (3), CSS (2) and JavaScript (1). Work enters through 7 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run claude-guardian.
+7 parts, mostly Markdown (76 files); code in TypeScript (47), Astro (3), CSS (2) and JavaScript (1). Work enters through 6 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run claude-guardian.
 
-## What changed since 2026-12-29 (320bc6c)
+## What changed since 2027-01-02 (30af450)
 
-- Dependency Review (.github/workflows/dependency-review.yml) is a new door. It starts on a pull request to main; or by hand. It runs no file this map can see.
-- 2 files added and 26 changed content, across 5 parts.
+- Dependency Review (.github/workflows/dependency-review.yml) is no longer a door.
+- 1 file removed, across 1 part.
 
 ## What comes in
 
@@ -17,9 +17,8 @@ Mapped at 2027-01-02 from commit 30af450 by Atlas 1.28.0.
 2. **Release.** When a tag matching `v*` is pushed; or by hand. Runs tests/; builds src/.
 3. **Deploy site to GitHub Pages.** On a pull request to main touching 2 paths; on a push to main touching 2 paths; or by hand. Runs site/astro.config.mjs and site/src/.
 4. **Dogfood.** On a push to main touching 3 paths; or by hand. On main, it runs src/cli.ts; builds src/.
-5. **Dependency Review.** On a pull request to main; or by hand. Runs no file this map can see.
-6. **OpenSSF Scorecard.** On a `branch_protection_rule` event; on a schedule (`37 15 * * 4`), Thursday at 15:37 UTC; or by hand. Runs no file this map can see.
-7. **claude-guardian** (a command people run). Runs src/cli.ts.
+5. **OpenSSF Scorecard.** On a `branch_protection_rule` event; on a schedule (`37 15 * * 4`), Thursday at 15:37 UTC; or by hand. Runs no file this map can see.
+6. **claude-guardian** (a command people run). Runs src/cli.ts.
 
 ## What happens through CI
 
@@ -37,8 +36,6 @@ CI writes nothing this map can see.
 **Deploy site to GitHub Pages** runs site/astro.config.mjs and site/src/, and deploys the site on a push to main or by hand.
 
 **Dogfood** runs src/cli.ts on main and sends a dispatch to dogfood-lab/testing-os on main.
-
-**Dependency Review** runs no file this map can see and reviews dependency changes.
 
 **OpenSSF Scorecard** runs no file this map can see and uploads a SARIF report to code scanning.
 

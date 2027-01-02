@@ -28,31 +28,31 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 2,
+      "added": 0,
       "assigned": 0,
-      "changed": 26,
+      "changed": 0,
       "moved": 0,
-      "parts": 5,
-      "removed": 0,
+      "parts": 1,
+      "removed": 1,
       "unassigned": 0
     },
     "items": [
       {
         "kind": "door",
-        "sentence": "Dependency Review (.github/workflows/dependency-review.yml) is a new door. It starts on a pull request to main; or by hand. It runs no file this map can see.",
+        "sentence": "Dependency Review (.github/workflows/dependency-review.yml) is no longer a door.",
         "subjects": [
           ".github/workflows/dependency-review.yml"
         ]
       },
       {
         "kind": "counts",
-        "sentence": "2 files added and 26 changed content, across 5 parts.",
+        "sentence": "1 file removed, across 1 part.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "320bc6cc09e11ac469813516911ca13e340c5932",
-      "generatedAt": "2026-12-29T19:28:38.399Z"
+      "commit": "30af45054c89d92a90147ec84999f38bede10ed2",
+      "generatedAt": "2027-01-02T04:03:55.009Z"
     },
     "unchanged": false
   },
@@ -61,9 +61,9 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 0 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 0,
-  "commit": "30af45054c89d92a90147ec84999f38bede10ed2",
+  "commit": "79c4d9186e2e8b0948ec6e5d8cb82916d06e2849",
   "defaultBranch": "main",
-  "derived": "7 parts, mostly Markdown (76 files); code in TypeScript (47), Astro (3), CSS (2) and JavaScript (1). Work enters through 7 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run claude-guardian.",
+  "derived": "7 parts, mostly Markdown (76 files); code in TypeScript (47), Astro (3), CSS (2) and JavaScript (1). Work enters through 6 doors; CI and Release each reach 2 parts, and CI is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run claude-guardian.",
   "doors": [
     {
       "builds": [
@@ -222,28 +222,6 @@
       "checks": [],
       "checksCount": 0,
       "checksMore": 0,
-      "file": ".github/workflows/dependency-review.yml",
-      "id": ".github/workflows/dependency-review.yml",
-      "landings": [],
-      "name": "Dependency Review",
-      "pushes": false,
-      "reach": [],
-      "runs": [],
-      "runsCount": 0,
-      "runsMore": 0,
-      "sends": [
-        "reviews dependency changes"
-      ],
-      "stages": [],
-      "triggers": [
-        "on a pull request to main",
-        "or by hand"
-      ]
-    },
-    {
-      "checks": [],
-      "checksCount": 0,
-      "checksMore": 0,
       "file": ".github/workflows/scorecard.yml",
       "id": ".github/workflows/scorecard.yml",
       "landings": [],
@@ -302,7 +280,7 @@
   ],
   "engine": "1.28.0",
   "generated": [],
-  "generatedAt": "2027-01-02T04:03:55.009Z",
+  "generatedAt": "2027-01-02T04:07:46.057Z",
   "limits": [
     "1 import could not be resolved: `src/mcp-server.ts` imports `zod`, which is not declared.",
     "3 writes and 1 read use paths built at run time and are not named here.",

@@ -248,10 +248,6 @@
           "path": ".github/workflows/ci.yml"
         },
         {
-          "hash": "74c0153eb2b87d0283faec966c515b95e002be2a1202ca1505c01aa693e54832",
-          "path": ".github/workflows/dependency-review.yml"
-        },
-        {
           "hash": "24865339f6c44721f4107ee481a66fa13742f2055179ebd2e8178768b4c1b9f1",
           "path": ".github/workflows/dogfood.yml"
         },
@@ -3320,70 +3316,6 @@
     },
     {
       "checksCount": 0,
-      "commands": [],
-      "elsewhere": [],
-      "file": ".github/workflows/dependency-review.yml",
-      "jobs": [
-        {
-          "basis": "declared",
-          "name": "dependency-review",
-          "runsOn": [
-            {
-              "labels": [
-                "ubuntu-latest"
-              ],
-              "platform": {
-                "cpu": "x64",
-                "libc": "glibc",
-                "os": "linux"
-              }
-            }
-          ]
-        }
-      ],
-      "landings": [],
-      "mentions": [],
-      "name": "Dependency Review",
-      "permissions": [
-        "contents:read",
-        "pull-requests:write"
-      ],
-      "pushes": false,
-      "reach": [],
-      "readers": [],
-      "runs": [],
-      "runsCount": 0,
-      "secrets": [],
-      "sends": {
-        "deploysPages": false,
-        "dispatchesTo": [],
-        "opensIssues": false,
-        "opensIssuesOnFailure": false,
-        "opensPullRequests": false,
-        "publishes": false,
-        "publishesTo": [],
-        "releases": false
-      },
-      "stages": [],
-      "triggers": [
-        {
-          "branches": [
-            "main"
-          ],
-          "event": "pull_request"
-        },
-        {
-          "event": "workflow_dispatch"
-        }
-      ],
-      "uses": [
-        "actions/checkout",
-        "actions/dependency-review-action"
-      ],
-      "usesWorkflowToken": false
-    },
-    {
-      "checksCount": 0,
       "commands": [
         {
           "dir": "",
@@ -4104,8 +4036,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "30af45054c89d92a90147ec84999f38bede10ed2",
-    "tracked": 145
+    "commit": "79c4d9186e2e8b0948ec6e5d8cb82916d06e2849",
+    "tracked": 144
   },
   "landings": [
     {

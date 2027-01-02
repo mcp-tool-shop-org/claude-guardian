@@ -36,14 +36,19 @@ concurrency:
 permissions: {}
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  build-matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     permissions:
       contents: read
     env:
-      # 'true' on a pull request or a push to the default branch, the runs
-      # whose coverage and test results go to Codecov.
-      COVERAGE_LEG: ${{ github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+      # 'true' on the ubuntu leg on a pull request or a push to the default
+      # branch, the runs whose coverage and test results go to Codecov.
+      COVERAGE_LEG: ${{ matrix.os == 'ubuntu-latest' && (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,14 +57,20 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          cache: "npm"
 
       - name: Atlas check
+        if: matrix.os == 'ubuntu-latest'
         run: npx --yes @dogfood-lab/atlas@1.28.0 check
 
       - run: npm ci
       - run: npm run build
       - id: tests
+        if: matrix.os == 'ubuntu-latest'
         run: npm test -- --coverage --reporter=default --reporter=junit --outputFile.junit=junit.xml
+      - name: Run tests (Windows)
+        if: matrix.os == 'windows-latest'
+        run: npm test
 
       # The codecov job below uploads what these two steps save; this job
       # never holds an OIDC token. Coverage is saved when the tests passed,
@@ -87,6 +98,21 @@ jobs:
           retention-days: 3
           overwrite: true
 
+  build:
+    name: build
+    needs: [build-matrix]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Enforce matrix result
+        run: |
+          if [ "${{ needs.build-matrix.result }}" != "success" ]; then
+            echo "build-matrix result: ${{ needs.build-matrix.result }}" >&2
+            exit 1
+          fi
+
   codecov:
     # Uploads what the test job saved, from a job of its own, so the OIDC
     # token that signs in to Codecov never exists beside the install and the
@@ -96,8 +122,8 @@ jobs:
     # included, so failing tests still reach Codecov, and only on the events
     # that collect coverage. A run the concurrency group cancels uploads
     # nothing, and each run reads only its own artifacts.
-    needs: build
-    if: ${{ !cancelled() && needs.build.result != 'cancelled' && needs.build.result != 'skipped' && (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
+    needs: build-matrix
+    if: ${{ !cancelled() && needs.build-matrix.result != 'cancelled' && needs.build-matrix.result != 'skipped' && (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

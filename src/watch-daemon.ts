@@ -1,7 +1,7 @@
 import { getDiskFreeGB, bytesToMB, writeJournalEntry } from './fs-utils.js';
 import { getClaudeProjectsPath, DEFAULT_CONFIG, THRESHOLDS } from './defaults.js';
 import { findClaudeProcesses, checkActivitySignals, assessHangRisk, recommendActions } from './process-monitor.js';
-import { writeState, withStateLock, computeAttention, type GuardianState, type Attention } from './state.js';
+import { readState, writeState, withStateLock, computeAttention, type GuardianState, type Attention } from './state.js';
 import { IncidentTracker } from './incident.js';
 import { Budget } from './budget.js';
 import { readBudget, writeBudget, emptyBudget, withBudgetLock } from './budget-store.js';
@@ -171,6 +171,20 @@ export async function startWatchDaemon(opts: Partial<WatchDaemonOptions> = {}): 
 
       // Persist state (locked to prevent partial reads during MCP access)
       await withStateLock(async () => {
+        const active = incidents.getActive();
+        if (active && !active.bundleCaptured) {
+          try {
+            const existing = await readState();
+            if (existing?.activeIncident?.id === active.id && existing.activeIncident.bundleCaptured) {
+              incidents.markBundleCaptured(
+                existing.activeIncident.bundlePath ?? '',
+                processes.map(p => p.pid),
+              );
+            }
+          } catch {
+            // Best-effort sync of external bundle capture
+          }
+        }
         const state: GuardianState = {
           updatedAt: new Date().toISOString(),
           daemonRunning: true,

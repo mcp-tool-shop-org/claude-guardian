@@ -1,5 +1,6 @@
-import { stat, statfs, readdir, writeFile, appendFile, mkdir, rename, open, unlink, type FileHandle } from 'fs/promises';
-import { join } from 'path';
+import { stat, statfs, readdir, readFile, writeFile, appendFile, mkdir, rename, open, unlink, type FileHandle } from 'fs/promises';
+import { dirname, join } from 'path';
+import { randomBytes } from 'crypto';
 import { createReadStream, createWriteStream, existsSync } from 'fs';
 import { createGzip } from 'zlib';
 import { createInterface } from 'readline';
@@ -572,5 +573,193 @@ export async function pathExists(p: string): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Check whether a process with the given PID is currently alive.
+ * Uses signal 0: succeeds or throws EPERM when the process exists,
+ * and throws ESRCH when no such process exists.
+ */
+export function isProcessAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return false;
+  }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    return code === 'EPERM';
+  }
+}
+
+const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+/**
+ * Atomically write UTF-8 content to `filePath` using a unique sibling temporary
+ * filename (`<file>.tmp.<pid>.<rand>`) followed by rename.
+ * Retries transient Windows NTFS rename contention (`EPERM`/`EACCES`/`EBUSY`)
+ * with bounded backoff, and cleans up the temp file if writing or renaming fails.
+ */
+export async function atomicWriteFile(filePath: string, content: string): Promise<void> {
+  const dir = dirname(filePath);
+  if (!existsSync(dir)) {
+    await mkdir(dir, { recursive: true });
+  }
+
+  const tmpPath = `${filePath}.tmp.${process.pid}.${randomBytes(6).toString('hex')}`;
+  try {
+    await writeFile(tmpPath, content, 'utf-8');
+    const maxAttempts = 6;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        await rename(tmpPath, filePath);
+        return;
+      } catch (err: unknown) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (attempt < maxAttempts && code && TRANSIENT_RENAME_CODES.has(code)) {
+          await new Promise((r) => setTimeout(r, 20 * attempt));
+          continue;
+        }
+        throw err;
+      }
+    }
+  } catch (err) {
+    await unlink(tmpPath).catch(() => {});
+    throw err;
+  }
+}
+
+/** Options for cross-process lockfile acquisition. */
+export interface FileLockOptions {
+  /** Maximum time to wait for the lock in milliseconds (default: 5000). */
+  timeoutMs?: number;
+  /** Age in milliseconds after which an unowned/stalled lock is treated as stale (default: 30000). */
+  staleMs?: number;
+  /** Initial retry delay in milliseconds (default: 10). */
+  retryMinMs?: number;
+  /** Maximum retry delay in milliseconds (default: 100). */
+  retryMaxMs?: number;
+  /** Override process liveness probe (defaults to `isProcessAlive`). */
+  isPidAlive?: (pid: number) => boolean;
+}
+
+interface LockPayload {
+  pid: number;
+  createdAt: number;
+  token: string;
+}
+
+async function isLockStale(
+  lockPath: string,
+  staleMs: number,
+  checkAlive: (pid: number) => boolean,
+): Promise<boolean> {
+  try {
+    const [raw, info] = await Promise.all([
+      readFile(lockPath, 'utf-8'),
+      stat(lockPath),
+    ]);
+    try {
+      const parsed = JSON.parse(raw) as Partial<LockPayload>;
+      if (typeof parsed.pid === 'number' && Number.isInteger(parsed.pid) && parsed.pid > 0) {
+        if (!checkAlive(parsed.pid)) {
+          return true;
+        }
+      }
+      if (typeof parsed.createdAt === 'number' && Number.isFinite(parsed.createdAt)) {
+        return Date.now() - parsed.createdAt >= staleMs;
+      }
+    } catch {
+      // Unparseable lock payload — fall back to mtime age
+    }
+    return Date.now() - info.mtimeMs >= staleMs;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT') {
+      return false; // Lock was just released
+    }
+    return false;
+  }
+}
+
+/**
+ * Serialize a read-modify-write critical section across guardian processes using
+ * an exclusive (`O_CREAT | O_EXCL` / `wx`) sibling lockfile (`<target>.lock`)
+ * with stale-lock recovery and bounded exponential backoff.
+ */
+export async function withFileLock<T>(
+  targetPath: string,
+  fn: () => Promise<T>,
+  options: FileLockOptions = {},
+): Promise<T> {
+  const timeoutMs = options.timeoutMs ?? 5000;
+  const staleMs = options.staleMs ?? 30_000;
+  const retryMinMs = Math.max(1, options.retryMinMs ?? 10);
+  const retryMaxMs = Math.max(retryMinMs, options.retryMaxMs ?? 100);
+  const checkAlive = options.isPidAlive ?? isProcessAlive;
+
+  const lockPath = `${targetPath}.lock`;
+  const dir = dirname(lockPath);
+  if (!existsSync(dir)) {
+    await mkdir(dir, { recursive: true });
+  }
+
+  const token = randomBytes(6).toString('hex');
+  const payload: LockPayload = {
+    pid: process.pid,
+    createdAt: Date.now(),
+    token,
+  };
+
+  const deadline = Date.now() + timeoutMs;
+  let delayMs = retryMinMs;
+
+  while (true) {
+    try {
+      const fh = await open(lockPath, 'wx');
+      try {
+        await fh.writeFile(JSON.stringify(payload), 'utf-8');
+      } finally {
+        await fh.close();
+      }
+      break;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code !== 'EEXIST') {
+        throw err;
+      }
+
+      if (await isLockStale(lockPath, staleMs, checkAlive)) {
+        await unlink(lockPath).catch(() => {});
+        continue;
+      }
+
+      if (Date.now() >= deadline) {
+        const timeoutErr = new Error(
+          `Timed out waiting for lock ${lockPath} after ${timeoutMs}ms`,
+        ) as NodeJS.ErrnoException;
+        timeoutErr.code = 'ELOCKTIMEOUT';
+        throw timeoutErr;
+      }
+
+      const sleepMs = Math.min(delayMs, Math.max(1, deadline - Date.now()));
+      await new Promise(resolve => setTimeout(resolve, sleepMs));
+      delayMs = Math.min(retryMaxMs, delayMs * 2);
+    }
+  }
+
+  try {
+    return await fn();
+  } finally {
+    try {
+      const current = await readFile(lockPath, 'utf-8');
+      if (current.includes(token)) {
+        await unlink(lockPath);
+      }
+    } catch {
+      // Lockfile already removed
+    }
   }
 }

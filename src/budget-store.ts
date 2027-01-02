@@ -1,24 +1,27 @@
-import { readFile, writeFile, mkdir, rename, copyFile } from 'fs/promises';
-import { existsSync } from 'fs';
-import { getBudgetPath, getGuardianDataPath, BUDGET_THRESHOLDS } from './defaults.js';
-import { writeJournalEntry } from './fs-utils.js';
+import { readFile, copyFile } from 'fs/promises';
+import { getBudgetPath, BUDGET_THRESHOLDS } from './defaults.js';
+import { atomicWriteFile, withFileLock, writeJournalEntry, type FileLockOptions } from './fs-utils.js';
 import { wrapError } from './errors.js';
 import type { RiskLevel } from './process-monitor.js';
 
 /**
- * Simple async mutex to serialize budget file read-modify-write cycles.
- * Prevents TOCTOU races when daemon and MCP tools both access budget.json.
+ * In-process FIFO queue + cross-process lockfile to serialize budget
+ * read-modify-write cycles across daemon, CLI, and MCP processes.
  */
 let budgetLockQueue: Promise<void> = Promise.resolve();
 
-export async function withBudgetLock<T>(fn: () => Promise<T>): Promise<T> {
+export async function withBudgetLock<T>(
+  fn: () => Promise<T>,
+  lockOptions?: FileLockOptions,
+  budgetPath: string = getBudgetPath(),
+): Promise<T> {
   let release: () => void;
   const next = new Promise<void>(resolve => { release = resolve; });
   const prev = budgetLockQueue;
   budgetLockQueue = next;
   await prev;
   try {
-    return await fn();
+    return await withFileLock(budgetPath, fn, lockOptions);
   } finally {
     release!();
   }
@@ -49,20 +52,15 @@ export interface BudgetData {
   okSinceAt: string | null;
 }
 
-/** Write budget atomically (write to .tmp, then rename). */
-export async function writeBudget(data: BudgetData): Promise<void> {
-  const dataDir = getGuardianDataPath();
-  if (!existsSync(dataDir)) {
-    await mkdir(dataDir, { recursive: true });
-  }
-
-  const budgetPath = getBudgetPath();
-  const tmpPath = budgetPath + '.tmp';
+/** Write budget atomically using a unique temporary file and rename. */
+export async function writeBudget(
+  data: BudgetData,
+  budgetPath: string = getBudgetPath(),
+): Promise<void> {
   const json = JSON.stringify(data, null, 2);
 
   try {
-    await writeFile(tmpPath, json, 'utf-8');
-    await rename(tmpPath, budgetPath);
+    await atomicWriteFile(budgetPath, json);
   } catch (err) {
     throw wrapError(err, 'BUDGET_WRITE_FAILED', 'Check disk space and permissions on ~/.claude-guardian/');
   }
@@ -70,20 +68,28 @@ export async function writeBudget(data: BudgetData): Promise<void> {
 
 /**
  * Read the current budget. Returns null if no budget file exists.
+ * Surfaces permission/I/O errors (e.g. EACCES/EPERM) instead of treating them as missing state.
  * If the file exists but is corrupt, backs it up and returns null with a warning.
  */
-export async function readBudget(): Promise<BudgetData | null> {
-  const budgetPath = getBudgetPath();
+export async function readBudget(budgetPath: string = getBudgetPath()): Promise<BudgetData | null> {
   let content: string;
   try {
     content = await readFile(budgetPath, 'utf-8');
-  } catch {
-    return null; // File doesn't exist — normal
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT') {
+      return null; // File doesn't exist — normal
+    }
+    throw wrapError(
+      err,
+      'BUDGET_READ_FAILED',
+      'Check permissions on ~/.claude-guardian/budget.json',
+    );
   }
 
   try {
     return JSON.parse(content) as BudgetData;
-  } catch (parseErr) {
+  } catch {
     // Corrupt budget file — back it up and reset
     const backupPath = budgetPath + '.corrupt.' + Date.now();
     try {

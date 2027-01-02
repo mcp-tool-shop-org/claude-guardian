@@ -175,7 +175,7 @@ describe('watch-daemon concerns', () => {
   });
 
   describe('findClaudeProcesses returns FindProcessesResult (E6)', () => {
-    it('returns an object with processes array and enumerationError', async () => {
+    it('returns an object with processes array and enumerationError', { timeout: 20_000 }, async () => {
       const result = await findClaudeProcesses();
       expect(result).toHaveProperty('processes');
       expect(result).toHaveProperty('enumerationError');

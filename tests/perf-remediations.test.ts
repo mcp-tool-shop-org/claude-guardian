@@ -28,7 +28,7 @@ import {
   readJournal,
   writeJournalEntry,
 } from '../src/fs-utils.js';
-import { collectLogSnapshot, scanLogs, LogActivityTracker } from '../src/log-manager.js';
+import { collectLogSnapshot, scanLogs, fixLogs, cleanStaleSessions, LogActivityTracker } from '../src/log-manager.js';
 import { checkActivitySignals } from '../src/process-monitor.js';
 import { IncidentTracker, readIncidentLog } from '../src/incident.js';
 import { DEFAULT_CONFIG, getGuardianDataPath } from '../src/defaults.js';
@@ -161,6 +161,51 @@ describe('perf remediations', () => {
       expect(snapshot.totalBytes).toBe(0);
       expect(snapshot.files).toEqual([]);
       expect(snapshot.mostRecentMtimeMs).toBe(0);
+    });
+
+    it('[af37f477] fixLogs and cleanStaleSessions reuse pre-collected LogSnapshot without re-walking project directories', async () => {
+      process.env.HOME = tempDir;
+      process.env.USERPROFILE = tempDir;
+      const projectsRoot = join(tempDir, '.claude', 'projects');
+      const projA = join(projectsRoot, 'proj-a');
+      const staleUuid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+      const staleDir = join(projA, staleUuid);
+      await mkdir(staleDir, { recursive: true });
+
+      const staleFile = join(projA, '11111111-2222-3333-4444-555555555555.jsonl');
+      await writeFile(staleFile, 'stale-transcript');
+      const staleDirFile = join(staleDir, 'chunk.json');
+      await writeFile(staleDirFile, 'old-session-data');
+
+      const oldDate = new Date(Date.now() - 10 * 86400000);
+      await utimes(staleFile, oldDate, oldDate);
+      await utimes(staleDir, oldDate, oldDate);
+      await utimes(staleDirFile, oldDate, oldDate);
+
+      const snapshot = await collectLogSnapshot(projectsRoot);
+
+      // Create a SECOND stale transcript AFTER the snapshot was taken.
+      // Because fixLogs + cleanStaleSessions must reuse `snapshot` instead of
+      // re-reading project directories, this post-snapshot file must NOT be touched.
+      const lateStale = join(projA, '22222222-3333-4444-5555-666666666666.jsonl');
+      await writeFile(lateStale, 'late-stale');
+      await utimes(lateStale, oldDate, oldDate);
+
+      const actions = await fixLogs(DEFAULT_CONFIG, false, snapshot, 100);
+      const cleanedTargets = actions.filter(a => a.type === 'cleaned').map(a => a.target);
+      expect(cleanedTargets).toContain(staleFile);
+      expect(cleanedTargets).toContain(staleDir);
+      expect(cleanedTargets).not.toContain(lateStale);
+
+      // Direct cleanStaleSessions with empty preScanned children is a zero-walk no-op
+      const emptySnap = {
+        ...snapshot,
+        projectChildren: new Map([[projA, []]]),
+      };
+      const none = await cleanStaleSessions(projA, false, emptySnap);
+      expect(none).toEqual([]);
+      // Late stale file still exists on disk
+      expect((await stat(lateStale)).isFile()).toBe(true);
     });
   });
 

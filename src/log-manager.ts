@@ -314,15 +314,19 @@ export async function scanLogs(
 export async function fixLogs(
   config: GuardianConfig = DEFAULT_CONFIG,
   aggressive: boolean = false,
+  preScanned?: LogSnapshot,
+  preFetchedDiskFreeGB?: number,
 ): Promise<PreflightAction[]> {
-  const claudePath = getClaudeProjectsPath();
+  const claudePath = preScanned?.claudePath ?? getClaudeProjectsPath();
   const actions: PreflightAction[] = [];
 
-  const diskFreeGB = await getDiskFreeGB(claudePath);
+  const diskFreeGB = preFetchedDiskFreeGB !== undefined
+    ? preFetchedDiskFreeGB
+    : await getDiskFreeGB(claudePath);
   const effectiveAggressive = aggressive || (diskFreeGB >= 0 && diskFreeGB < THRESHOLDS.diskFreeWarningGB);
 
-  // Single traversal: collect all files, stats, and per-project sizes
-  const snapshot = await collectLogSnapshot(claudePath);
+  // Single traversal: reuse caller's pre-collected snapshot when available (af37f477)
+  const snapshot = preScanned ?? await collectLogSnapshot(claudePath);
   if (!snapshot.exists) {
     return actions;
   }
@@ -409,9 +413,9 @@ export async function fixLogs(
     }
   }
 
-  // Clean stale session transcripts from each project directory
+  // Clean stale session transcripts from each project directory (reusing snapshot metadata)
   for (const projectDir of snapshot.projectDirs.keys()) {
-    const sessionActions = await cleanStaleSessions(projectDir, effectiveAggressive);
+    const sessionActions = await cleanStaleSessions(projectDir, effectiveAggressive, snapshot);
     for (const sa of sessionActions) {
       actions.push(sa);
       if (sa.sizeBefore !== undefined && sa.sizeAfter !== undefined) {
@@ -535,16 +539,82 @@ export function healthBanner(result: PreflightResult): string {
  * Clean stale session transcripts from a single project directory.
  * Removes UUID-named .jsonl files, .jsonl.gz files, and UUID-named
  * subdirectories older than the configured threshold.
+ * Reuses pre-collected LogSnapshot children and dirSizes when supplied (af37f477).
  */
 export async function cleanStaleSessions(
   projectDir: string,
   aggressive: boolean = false,
+  preScanned?: LogSnapshot,
 ): Promise<PreflightAction[]> {
   const actions: PreflightAction[] = [];
   const retainDays = aggressive
     ? Math.floor(THRESHOLDS.staleSessionDays / 2)
     : THRESHOLDS.staleSessionDays;
   const cutoff = Date.now() - retainDays * 24 * 60 * 60 * 1000;
+
+  const cachedChildren = preScanned?.projectChildren.get(projectDir);
+  if (cachedChildren !== undefined) {
+    for (const child of cachedChildren) {
+      const name = child.name;
+      if (PROTECTED_NAMES.has(name)) continue;
+
+      if (child.isFile) {
+        const match = name.match(/^([0-9a-f-]+)\.jsonl(\.gz)?$/i);
+        if (!match || !UUID_RE.test(match[1])) continue;
+        if (child.mtimeMs < cutoff) {
+          try {
+            await unlink(child.path);
+            const size = child.size;
+            const action: PreflightAction = {
+              type: 'cleaned',
+              target: child.path,
+              detail: `Removed stale session transcript ${name} (${bytesToMB(size)}MB, ${Math.round((Date.now() - child.mtimeMs) / 86400000)}d old)`,
+              sizeBefore: size,
+              sizeAfter: 0,
+            };
+            actions.push(action);
+            await writeJournalEntry({
+              timestamp: new Date().toISOString(),
+              action: 'cleaned',
+              target: child.path,
+              detail: action.detail,
+              sizeBefore: size,
+              sizeAfter: 0,
+            });
+          } catch {
+            // Skip files we can't delete (e.g. already compressed/moved earlier in fixLogs)
+          }
+        }
+      } else if (child.isDirectory) {
+        if (!UUID_RE.test(name)) continue;
+        if (child.mtimeMs < cutoff) {
+          try {
+            const size = preScanned?.dirSizes.get(child.path) ?? await dirSize(child.path);
+            await rm(child.path, { recursive: true, force: true });
+            const action: PreflightAction = {
+              type: 'cleaned',
+              target: child.path,
+              detail: `Removed stale session dir ${name} (${bytesToMB(size)}MB, ${Math.round((Date.now() - child.mtimeMs) / 86400000)}d old)`,
+              sizeBefore: size,
+              sizeAfter: 0,
+            };
+            actions.push(action);
+            await writeJournalEntry({
+              timestamp: new Date().toISOString(),
+              action: 'cleaned',
+              target: child.path,
+              detail: action.detail,
+              sizeBefore: size,
+              sizeAfter: 0,
+            });
+          } catch {
+            // Skip dirs we can't delete
+          }
+        }
+      }
+    }
+    return actions;
+  }
 
   let entries;
   try {

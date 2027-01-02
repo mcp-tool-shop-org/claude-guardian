@@ -594,10 +594,13 @@ export function isProcessAlive(pid: number): boolean {
   }
 }
 
+const TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
 /**
  * Atomically write UTF-8 content to `filePath` using a unique sibling temporary
  * filename (`<file>.tmp.<pid>.<rand>`) followed by rename.
- * Cleans up the temp file if writing or renaming fails.
+ * Retries transient Windows NTFS rename contention (`EPERM`/`EACCES`/`EBUSY`)
+ * with bounded backoff, and cleans up the temp file if writing or renaming fails.
  */
 export async function atomicWriteFile(filePath: string, content: string): Promise<void> {
   const dir = dirname(filePath);
@@ -608,7 +611,20 @@ export async function atomicWriteFile(filePath: string, content: string): Promis
   const tmpPath = `${filePath}.tmp.${process.pid}.${randomBytes(6).toString('hex')}`;
   try {
     await writeFile(tmpPath, content, 'utf-8');
-    await rename(tmpPath, filePath);
+    const maxAttempts = 6;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        await rename(tmpPath, filePath);
+        return;
+      } catch (err: unknown) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (attempt < maxAttempts && code && TRANSIENT_RENAME_CODES.has(code)) {
+          await new Promise((r) => setTimeout(r, 20 * attempt));
+          continue;
+        }
+        throw err;
+      }
+    }
   } catch (err) {
     await unlink(tmpPath).catch(() => {});
     throw err;

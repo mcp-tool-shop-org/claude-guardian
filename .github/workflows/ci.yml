@@ -155,7 +155,7 @@ jobs:
       # Codecov refuses the report, and run the Codecov CLI at a fixed version
       # rather than whichever is newest.
       - name: Upload coverage to Codecov
-        if: ${{ needs.build.result == 'success' || hashFiles('coverage/coverage-final.json') != '' }}
+        if: ${{ needs.build-matrix.result == 'success' || hashFiles('coverage/coverage-final.json') != '' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           version: v11.3.1
@@ -165,7 +165,7 @@ jobs:
           files: ./coverage/coverage-final.json
 
       - name: Upload test results to Codecov
-        if: ${{ needs.build.result == 'success' || hashFiles('junit.xml') != '' }}
+        if: ${{ needs.build-matrix.result == 'success' || hashFiles('junit.xml') != '' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           version: v11.3.1
@@ -178,6 +178,7 @@ jobs:
   dep-audit:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:

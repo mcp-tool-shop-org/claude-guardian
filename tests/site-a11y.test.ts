@@ -185,6 +185,7 @@ describe('site accessibility & theme regressions (WCAG 2.2 AA)', () => {
     const mdContent = readSiteFile('src/components/MarkdownContent.astro');
     expect(mdContent).toContain('@mcptoolshop/site-theme/accessible-tables');
     expect(mdContent).toContain('wrapAccessibleTablesHtml');
+    expect(mdContent).toContain('dedupeCodeRegionLabels');
 
     const search = readSiteFile('src/components/Search.astro');
     expect(search).toContain('@astrojs/starlight/components/Search.astro');
@@ -209,5 +210,10 @@ describe('site accessibility & theme regressions (WCAG 2.2 AA)', () => {
     expect(html).toContain('class="st-table-wrap" tabindex="0" role="group"');
     expect(html).toMatch(/<pre\b[^>]*tabindex="0"[^>]*role="region"[^>]*aria-label=/);
     expect(html).toContain('shortcut.remove()');
+
+    // Every code-block region landmark on the page must carry a unique aria-label (SC 1.3.1)
+    const labels = [...html.matchAll(/<pre\b[^>]*\brole="region"[^>]*\baria-label="([^"]+)"/gi)].map((m) => m[1]);
+    expect(labels.length).toBeGreaterThan(0);
+    expect(new Set(labels).size).toBe(labels.length);
   });
 });

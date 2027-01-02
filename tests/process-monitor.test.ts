@@ -133,7 +133,7 @@ describe('process-monitor', () => {
     });
   });
   describe('findClaudeProcesses', () => {
-    it('returns an array (may be empty if no Claude running)', async () => {
+    it('returns an array (may be empty if no Claude running)', { timeout: 20_000 }, async () => {
       const result = await findClaudeProcesses();
       expect(result).toHaveProperty('processes');
       expect(result).toHaveProperty('enumerationError');

@@ -195,7 +195,7 @@ export async function findClaudeProcesses(): Promise<FindProcessesResult> {
       const { stdout } = await execFileAsync(
         'powershell',
         ['-NoProfile', '-Command', script],
-        { timeout: 5000 },
+        { timeout: 15_000 },
       );
       processes = parseWindowsProcessList(stdout);
     } else {
